@@ -383,10 +383,10 @@ static void test_pluck_restarts_the_head()
         sumPrimed += primed.getDelaySamples();
         sumPlain += plain.getDelaySamples();
     }
-    // Restarted: the minimum (crossfade + 2 samples) plus the drift since the
-    // restart (rate 0.71 → 0.29 ms per ms, ~8 ms) — well under one E1 span
+    // Restarted: the minimum (2 samples on a down-shift) plus the drift since
+    // the restart (rate 0.71 → 0.29 ms per ms) — well under one E1 span
     // (24 ms), where the unprimed head can be anywhere.
-    const double minMs = 4.0 + 2.0 / 48.0;
+    const double minMs = 2.0 / 48.0;
     const double primedMs = sumPrimed / 3.0 / sr * 1000.0, plainMs = sumPlain / 3.0 / sr * 1000.0;
     CHECK(primedMs < minMs + 4.0, "delay after a primed pluck: %.1f ms (min %.1f; unprimed %.1f)",
           primedMs, minMs, plainMs);
@@ -494,12 +494,135 @@ static void test_attack_delay_is_measured()
     dt.setChart({}, {}, { 0.0, 0.5, 1.0, 1.5 }, { 41.2f, 41.2f, 41.2f, 41.2f });
     runClocked(dt, x, 0, x.size(), sr);
     const auto st = dt.getDelayStats();
-    const double minMs = 4.0 + 2.0 / 48.0;
+    const double minMs = 2.0 / 48.0;
     CHECK(st.plucks >= 3, "attacks measured: %u (onsets %u)", st.plucks, dt.getOnsetCount());
     CHECK(st.attackMs > minMs - 0.5 && st.attackMs < minMs + 10.0, "attack delay %.1f ms (min %.1f)",
           st.attackMs, minMs);
     CHECK(st.attackMs < st.averageMs + 1.0, "attack %.1f ms not above the running average %.1f ms",
           st.attackMs, st.averageMs);
+}
+
+// ── Delay floor and the restart before each chart note ──────────────────────
+
+static void test_floor_by_direction()
+{
+    // Down: both heads move away from the input, so a splice lands 2 samples
+    // behind it (plus the drift during its crossfade, 192 x (1 - rate)). Up: the old head moves toward the input while it fades out,
+    // so the floor keeps a crossfade's worth of room and never reads ahead.
+    const double sr = 48000.0;
+    for (float semis : { -6.0f, -1.0f, 3.0f, 12.0f })
+    {
+        DropTuner dt;
+        dt.prepare(sr);
+        dt.setSemitones(semis);
+        auto x = bassNote(55.0, 1.0, sr);
+        double lo = 1e9;
+        for (size_t i = 0; i < x.size(); ++i)
+        {
+            dt.process(&x[i], 1);
+            if (i >= (size_t) (0.1 * sr)) lo = std::min(lo, dt.getDelaySamples());
+        }
+        const double drift = 0.004 * sr * (1.0 - std::pow(2.0, semis / 12.0));
+        if (semis < 0.0f)
+            CHECK(lo < 2.0 + drift + 3.0, "%+.0f: lowest delay %.1f samples (floor 2 + drift %.1f)", semis, lo, drift);
+        else
+            CHECK(lo >= 1.0, "%+.0f: lowest delay %.1f samples (head must stay behind the input)", semis, lo);
+    }
+}
+
+// Plucks at `hz`, 0.5 s each; the chart puts each note `lateMs` before the
+// pluck reaches the input (round-trip latency / a late player; < 0 = early).
+// Returns the mean delay over the first 20 ms from each real string start
+// (skipping the first second), sample by sample.
+struct StartDelay { double first20Ms; uint32_t restarts, onsets, notes; };
+static StartDelay delayFromNoteStarts(float semis, double lateMs, const std::vector<double>& hz,
+                                      const std::vector<bool>& played = {})
+{
+    const double sr = 48000.0;
+    std::vector<float> x;
+    std::vector<double> nt;
+    std::vector<float> nh;
+    std::vector<size_t> starts;
+    for (size_t k = 0; k < hz.size(); ++k)
+    {
+        nt.push_back((double) x.size() / sr - lateMs / 1000.0);
+        nh.push_back((float) hz[k]);
+        auto n = noteRun({ hz[k] }, 0.5, sr);
+        if (! played.empty() && ! played[k]) std::fill(n.begin(), n.end(), 0.0f);
+        else starts.push_back(x.size());
+        x.insert(x.end(), n.begin(), n.end());
+    }
+    DropTuner dt;
+    dt.prepare(sr);
+    dt.setSemitones(semis);
+    dt.setChart({}, {}, nt, nh);
+    std::vector<float> d(x.size());
+    for (size_t i = 0; i < x.size(); i += 64)
+    {
+        dt.setClock((double) i / sr, true);
+        for (size_t k = i; k < std::min(x.size(), i + 64); ++k)
+        {
+            dt.process(&x[k], 1);
+            d[k] = dt.getDelayStats().nowMs;
+        }
+    }
+    double sum = 0.0;
+    size_t n = 0;
+    for (size_t s : starts)
+        if (s >= (size_t) sr)
+            for (size_t k = 0; k < (size_t) (0.020 * sr); ++k) { sum += d[s + k]; ++n; }
+    return { n ? sum / n : 0.0, dt.getRestartCount(), dt.getOnsetCount(), (uint32_t) hz.size() };
+}
+
+static const std::vector<double> kBassLine = { 41.2, 55.0, 73.4, 41.2, 49.0, 61.7, 41.2, 55.0, 46.2, 41.2,
+                                               55.0, 73.4, 98.0, 41.2, 55.0, 65.4 };
+
+static void test_head_restarts_before_the_note()
+{
+    // The head is at the floor when the string starts, instead of waiting for
+    // the onset detector (~13-18 ms into a low note). Onset-only restarts
+    // measured 5.3 ms at -1 and 7.2 ms at -6 over these 20 ms.
+    auto r = delayFromNoteStarts(-1.0f, 0.0, kBassLine);
+    CHECK(r.first20Ms < 1.5, "-1 on time: %.2f ms over the first 20 ms", r.first20Ms);
+    r = delayFromNoteStarts(-6.0f, 0.0, kBassLine);
+    CHECK(r.first20Ms < 4.5, "-6 on time: %.2f ms over the first 20 ms", r.first20Ms);
+    // One restart before each note; at -6 the head drifts past the slack
+    // before a low note's onset is detected, so most plucks add a second.
+    CHECK(r.restarts >= r.notes - 1 && r.restarts <= 2 * r.notes + 1, "-6 on time: %u restarts for %u notes",
+          r.restarts, r.notes);
+}
+
+static void test_late_pluck_restarts_again()
+{
+    // The input 20 ms behind the chart (latency or a late player): the head
+    // drifts from the floor before the string sounds; at -6 that is past the
+    // slack, so the detected pluck restarts it a second time.
+    auto r = delayFromNoteStarts(-1.0f, 20.0, kBassLine);
+    CHECK(r.first20Ms < 2.5, "-1, 20 ms late: %.2f ms over the first 20 ms", r.first20Ms);
+    r = delayFromNoteStarts(-6.0f, 60.0, kBassLine);
+    CHECK(r.restarts > r.notes + r.notes / 2, "-6, 60 ms late: %u restarts for %u notes (plucks restart too)",
+          r.restarts, r.notes);
+    CHECK(r.first20Ms < 7.0, "-6, 60 ms late: %.2f ms over the first 20 ms", r.first20Ms);
+}
+
+static void test_early_pluck_restarts_once()
+{
+    // The player 30 ms early: the pluck restarts the head, and the restart
+    // before the chart note is skipped (it would splice into the attack).
+    // No gain over the onset-only restart (11.6 ms here), but no loss either.
+    const auto r = delayFromNoteStarts(-6.0f, -30.0, kBassLine);
+    CHECK(r.restarts <= r.notes + 1, "-6, 30 ms early: %u restarts for %u notes", r.restarts, r.notes);
+    CHECK(r.first20Ms < 12.5, "-6, 30 ms early: %.2f ms over the first 20 ms", r.first20Ms);
+}
+
+static void test_missing_pluck()
+{
+    // Notes in the chart the player skips: the restart still happens (on
+    // silence or the previous tail), nothing else changes for the next note.
+    std::vector<bool> played(kBassLine.size(), true);
+    for (size_t k = 3; k < played.size(); k += 4) played[k] = false;
+    const auto r = delayFromNoteStarts(-1.0f, 0.0, kBassLine, played);
+    CHECK(r.first20Ms < 1.5, "-1 with skipped notes: %.2f ms over the first 20 ms", r.first20Ms);
 }
 
 static void test_clock_follows_the_practice_speed()
@@ -554,6 +677,11 @@ int main()
     test_delay_stats_follow_the_shift();
     test_attack_delay_is_measured();
     test_clock_follows_the_practice_speed();
+    test_floor_by_direction();
+    test_head_restarts_before_the_note();
+    test_late_pluck_restarts_again();
+    test_early_pluck_restarts_once();
+    test_missing_pluck();
     if (failures == 0) std::printf("drop_tuner_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

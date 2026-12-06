@@ -70,8 +70,13 @@ standalone.
 against the write head. Once it has drifted one splice span away, it crossfades
 (4 ms) to a second head exactly one span closer. The span is a whole number of
 periods of the note being played, so the splice lands on the same point of the
-waveform and the pitch stays clean. Added delay averages about the crossfade plus
-half a span.
+waveform and the pitch stays clean. Added delay averages about half a span above
+the floor.
+
+**Delay floor.** On a down-shift both heads move away from the input, so a fresh
+head starts 2 samples behind it. On an up-shift the outgoing head moves *toward*
+the input during a crossfade, so the floor there is a crossfade's worth (4 ms)
+plus 2 samples, and no head ever reads ahead of the input.
 
 **Pitch tracking.** YIN on a lowpassed copy decimated to about 11 kHz (a
 windowed-sinc FIR, 8·factor+1 taps) with a right-sized FFT, every ~5 ms. The
@@ -84,9 +89,14 @@ change points, plus the song clock.
   the pluck instead of after the tracker settles.
 - The tracker then searches ±1.5 semitones around the expected note and falls
   back to a free search when the player plays something else.
-- On a detected pluck near a chart note (onset detector: fast/slow envelope
-  ratio), the head restarts right behind the input, crossfaded, which cuts the
-  delay at the attack.
+- 5 ms before each chart note the head restarts at the floor, crossfaded on the
+  previous note's tail, so the attack plays at the floor delay instead of waiting
+  for the onset detector (which fires at a low note's first big peak, ~13–18 ms
+  in).
+- A detected pluck near a chart note (onset detector: fast/slow envelope ratio)
+  restarts the head again only if it was early (no restart for that note yet) or
+  late (the head has drifted more than 1 ms past the floor). At −6 and beyond the
+  head drifts 0.29 ms per ms, so on low notes this second restart is common.
 - Shift changes land at sample-exact chart times. The engine extrapolates the
   clock between renderer pushes at the practice speed (`rate`), so slowed
   practice stays in sync.
@@ -128,15 +138,33 @@ wrong pitch).
 The shift's delay doesn't depend on the buffer size (`drop_tuner_bench`, second
 table: 30 s of synthetic bass, 55 plucks, identical at 32–512 samples):
 
-| Shift | Mean while shifting | Attack (first 20 ms after a pluck, chart-primed) |
+| Shift | Mean while shifting | Attack (first 20 ms after a detected pluck, chart-primed) |
 |---|---|---|
-| −1 | 11.5 ms | 5.2 ms |
-| −6 | 12.4 ms | 7.6 ms |
+| −1 | 7.4 ms (was 11.5) | 1.3 ms (was 5.2) |
+| −6 | 8.3 ms (was 12.4) | 3.4 ms (was 7.6) |
+
+The "attack" readout starts at the *detected* onset, so it misses the first
+13–18 ms of a low note. Measured from the real string start instead (first 20 ms,
+synthetic bass line, the input `late` ms behind the chart clock because of the
+round-trip latency or the player):
+
+| Shift, late | Before | Floor by direction | + restart before the note |
+|---|---|---|---|
+| −1, 0 ms | 9.3 ms | 5.3 ms | 0.8 ms |
+| −1, 20 ms | 9.3 ms | 5.3 ms | 1.6 ms |
+| −6, 0 ms | 11.2 ms | 7.2 ms | 3.3 ms |
+| −6, 10 ms | 11.6 ms | 7.6 ms | 5.8 ms |
+| −6, 20 ms | 11.7 ms | 7.7 ms | 7.8 ms |
+| −6, 30 ms early | 15.6 ms | 11.6 ms | 11.6 ms |
+
+At large shifts the gain fades once the input is ~20 ms behind the chart, since
+the head drifts before the string sounds; the restart at the pluck then takes over.
 
 The total from string to ear is the device latency (one input and one output
 buffer, 1.3–21.3 ms for 32–512 samples at 48 kHz, plus the driver and
 converters) **plus** this. In the app the live average on a guitar at −1 read
-about 9–14 ms and the attack about 5 ms, matching the bench.
+about 9–14 ms and the attack about 5 ms, matching the bench (before the lower
+floor and the restart before the note).
 For comparison, forum measurements of hardware pitch pedals: DigiTech Drop
 12–17 ms, Boss XS 13–14 ms, DigiTech Whammy 4 17 ms.
 

@@ -23,6 +23,12 @@ constexpr double kAnalysisRateHz = 11000.0;
 constexpr int kDecimTapsPerFactor = 8;  // FIR length = 8 * factor + 1
 constexpr double kPrimeLeadSec = 0.010; // load a note's expected period this early
 constexpr double kOnsetToleranceSec = 0.080; // a pluck this close to a chart note is that note
+// Move the head to the floor this long before a chart note, so the crossfade
+// (kXfadeMs) ends just before it and the attack plays at the floor delay.
+constexpr double kRestartLeadSec = 0.005;
+// A pluck on a note the head already restarted for restarts it again only if
+// the head has drifted more than this past the floor (a late pluck).
+constexpr double kRestartSlackMs = 1.0;
 constexpr double kHintRangeSemitones = 1.5;  // primed search: expected note ± this
 constexpr double kSeekBackSec = 0.05, kSeekForwardSec = 0.5; // clock jumps that mean a seek
 // Onset detector (prototype values): fast (1 ms) envelope above 3x the slow
@@ -41,7 +47,8 @@ void DropTuner::prepare(double sampleRate)
 {
     sr = (sampleRate > 0.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
     xfadeLen = std::max(1, (int) std::lround(kXfadeMs * sr / 1000.0));
-    minDelay = (double) xfadeLen + 2.0;
+    upFloor = (double) xfadeLen + 2.0;
+    minDelay = upFloor;                             // set per direction when a shift starts
     defaultSpan = kDefaultSpanMs * sr / 1000.0;
     minSpan = std::max(kMinSpanMs * sr / 1000.0, 2.0 * xfadeLen);
     hop = std::max(32, (int) std::lround(kHopMs * sr / 1000.0));
@@ -82,7 +89,7 @@ void DropTuner::prepare(double sampleRate)
     // Input history must cover the largest read delay (min delay + one span +
     // crossfade drift; spans are at most a few periods) and the decimation FIR.
     const double tauMaxIn = (double) tauMax * decim;
-    const size_t needed = (size_t) (minDelay + std::max(defaultSpan, minSpan + tauMaxIn) * 2.0)
+    const size_t needed = (size_t) (upFloor + std::max(defaultSpan, minSpan + tauMaxIn) * 2.0)
                         + decimTaps.size() + 4096;
     ring.assign(nextPow2(needed), 0.0f);
     mask = (uint64_t) ring.size() - 1;
@@ -127,6 +134,7 @@ void DropTuner::reset() noexcept
     hint = 0.0;
     sincePluck = kNoPluck;
     restartPending = false;
+    restartedNoteT = -1e300;
     envFast = envSlow = 0.0;
     sinceOnset = onsetHoldoff;
     lastSongTime = -1e300;                         // re-sync the chart position
@@ -222,6 +230,7 @@ void DropTuner::syncChartTo(double songTime) noexcept
     }
     const auto& nt = chart->noteT;
     nextNote = (size_t) (std::upper_bound(nt.begin(), nt.end(), songTime + kPrimeLeadSec) - nt.begin());
+    nextRestart = (size_t) (std::upper_bound(nt.begin(), nt.end(), songTime + kRestartLeadSec) - nt.begin());
 }
 
 bool DropTuner::onsetStep(float v) noexcept
@@ -468,8 +477,22 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
                 // A note is coming: splice at its expected period from the start.
                 while (nextNote < nt.size() && nt[nextNote] - kPrimeLeadSec <= now)
                     hint = period = sr / chart->noteHz[nextNote++];
+                // Just before it: head to the floor, so the attack isn't
+                // delayed by the wait for the onset detector. The previous
+                // note's tail takes the splice. Skipped if an early pluck
+                // already restarted for this note (or its chord).
+                while (nextRestart < nt.size() && nt[nextRestart] - kRestartLeadSec <= now)
+                {
+                    const double t = nt[nextRestart++];
+                    if (basePlaying && t != restartedNoteT)
+                    {
+                        restartedNoteT = t;
+                        restartPending = true;
+                    }
+                }
                 // A pluck near a chart note: that note, with the head right
-                // behind the input (crossfaded) so the attack isn't delayed.
+                // behind the input (crossfaded) unless it is still there from
+                // the restart before the note.
                 if (onsetStep(in) && haveClock && basePlaying)
                 {
                     const auto it = std::lower_bound(nt.begin(), nt.end(), now);
@@ -481,7 +504,12 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
                     {
                         hint = period = sr / chart->noteHz[best];
                         sincePluck = 0;
-                        restartPending = true;
+                        const double head = xfadeLeft > 0 ? newDelay : delay;
+                        if (nt[best] != restartedNoteT || head > minDelay + kRestartSlackMs * sr / 1000.0)
+                        {
+                            restartedNoteT = nt[best];
+                            restartPending = true;
+                        }
                         attackSum = 0.0;
                         attackN = 0;
                     }
@@ -496,6 +524,7 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
         {
             active = target;
             rate = std::pow(2.0, active / 12.0);
+            minDelay = rate < 1.0 ? downFloor : upFloor;
             const double head = (active == 0.0f) ? 0.0 : minDelay;
             if (delay != head)
             {
@@ -512,6 +541,7 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
             {
                 newDelay = minDelay;
                 xfadeLeft = xfadeLen;
+                ++restartCount;
             }
         }
 
