@@ -34,8 +34,12 @@ namespace slopsmith {
 //    splice is right from the pluck instead of after the tracker settles;
 //    the tracker then searches near the expected note and falls back to a
 //    free search when the player plays something else;
-//  - on a detected pluck near a chart note the head restarts right behind
-//    the input (crossfaded), cutting the delay at the attack.
+//  - 5 ms before each note the head restarts right behind the input
+//    (crossfaded on the previous note's tail), so the attack plays at the
+//    minimum delay; a detected pluck near a chart note restarts it again
+//    only if it was early (no restart yet) or late (the head has drifted).
+// The minimum delay is 2 samples on a down-shift and a crossfade's worth
+// (~4 ms) on an up-shift, whose old head moves toward the input while it fades.
 // The offline prototype measured 6 ms instead of 22 ms to the shifted pitch,
 // and 96 % instead of 93 % of notes in tune, on a real bass take.
 //
@@ -104,6 +108,7 @@ public:
     double getHintPeriod() const noexcept { return hint; }
     float getActiveSemitones() const noexcept { return active; }
     uint32_t getOnsetCount() const noexcept { return onsetCount; }
+    uint32_t getRestartCount() const noexcept { return restartCount; }   // head restarts done
 
 private:
     struct Chart
@@ -134,7 +139,10 @@ private:
     uint64_t mask = 0;
     uint64_t written = 0;
 
-    double delay = 0.0, newDelay = 0.0, minDelay = 0.0;
+    // Read head floor: an up-shift's old head moves toward the input during a
+    // crossfade, so it needs a crossfade's worth of room (`upFloor`); on a
+    // down-shift both heads move away from it, so 2 samples do (`downFloor`).
+    double delay = 0.0, newDelay = 0.0, minDelay = 0.0, upFloor = 0.0, downFloor = 2.0;
     int xfadeLeft = 0, xfadeLen = 1;
     double defaultSpan = 0.0, minSpan = 0.0, period = 0.0;
     int hop = 256, hopCounter = 0;
@@ -145,7 +153,7 @@ private:
     std::atomic<Chart*> pendingChart { nullptr };
     std::atomic<Chart*> retiredChart { nullptr };
     Chart* chart = nullptr;                        // audio thread only
-    size_t shiftIdx = 0, nextNote = 0;
+    size_t shiftIdx = 0, nextNote = 0, nextRestart = 0;
     double lastSongTime = -1e300;
 
     std::atomic<double> clockTime { 0.0 };
@@ -161,10 +169,11 @@ private:
     static constexpr uint64_t kNoPluck = UINT64_MAX / 2;
     uint64_t sincePluck = kNoPluck;                // samples since a pluck matched a chart note
     bool restartPending = false;                   // head restart waiting for a crossfade to end
+    double restartedNoteT = -1e300;                // chart time of the note the head last restarted for
     // Onset detector: a fast envelope jumping well above the slow one.
     double envFast = 0.0, envSlow = 0.0, aFast = 0.0, aSlow = 0.0;
     int sinceOnset = 0, onsetHoldoff = 1;
-    uint32_t onsetCount = 0;
+    uint32_t onsetCount = 0, restartCount = 0;
 
     // Pitch analysis on a lowpassed copy decimated by `decim` (rate `asr`):
     // frames and FFT are decim x smaller, so the per-hop burst is ~10x cheaper.
