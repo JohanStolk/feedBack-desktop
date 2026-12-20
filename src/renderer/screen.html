@@ -105,6 +105,12 @@
                     <b>Off</b> — the chart stays as written: with Match each song, drop-string chords get one shift for all their notes; with a fixed shift, strings whose tuning differs from it play wrong notes.
                     A fixed shift can't re-fret a song tuned lower than the shift (frets would go below 0), unless the song is a whole number of octaves away: then the octave is taken out, at most 2 frets per string are re-fretted, and you sound an octave higher or lower than the record (e.g. Meshuggah, −11, with +1).</span>
                 <div id="ae-drop-tune-status" class="text-xs text-emerald-400 mt-1 hidden"></div>
+                <label class="flex items-center gap-2 cursor-pointer mt-2">
+                    <input type="checkbox" id="ae-stats-panel"
+                           class="w-4 h-4 rounded bg-slate-700 border-slate-600 accent-emerald-500">
+                    <span class="text-sm text-slate-300">Show the delay and CPU in a large panel in the player</span>
+                </label>
+                <span class="text-xs text-slate-500">The added delay of virtual tuning and the audio CPU load in large type, for recording a video or comparing tones (for example with and without amp sims). Drag it by its title; × hides it.</span>
             </div>
             <div class="md:col-span-2">
                 <label class="flex items-center gap-2 cursor-pointer">

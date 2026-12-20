@@ -90,3 +90,28 @@ test('unshifted-input warning: NAM browser amp is certain, other streams are a h
     assert.match(leak(true, false, 1).text, /^⚠ 1 raw input stream open/);
     assert.equal(hudText(view(base, 0), '−1', nam), `Virtual tuning −1 · CPU 23% · peak 31% · ${nam.text}`);
 });
+
+test('separate figures for the large stats panel', () => {
+    const empty = view(null, 0);
+    assert.equal(empty.cpuNow, '');
+    assert.equal(empty.delayMs, '');
+    assert.equal(empty.peakFrac, 0);
+
+    const v = view({ ...base, inputLoad: 0.0377, inputPeak: 0.05 }, 0.061);
+    assert.equal(v.cpuNow, '3.8%');
+    assert.equal(v.cpuPeak, '6.1%');
+    assert.equal(v.peakFrac, 0.061);
+    assert.equal(v.delayMs, '', 'no delay while not shifting');
+    assert.equal(v.attackMs, '');
+
+    const shifting = view({ ...base, dropTune: { shifting: true, averageMs: 7.42, attackMs: 1.31, plucks: 12 } }, 0);
+    assert.equal(shifting.delayMs, '7.4');
+    assert.equal(shifting.attackMs, '1.3');
+    assert.equal(shifting.delay, 'Virtual tuning +7.4 ms (attack 1.3 ms)', 'the HUD text is unchanged');
+
+    const noPlucks = view({ ...base, dropTune: { shifting: true, averageMs: 8.3, attackMs: 0, plucks: 0 } }, 0);
+    assert.equal(noPlucks.delayMs, '8.3');
+    assert.equal(noPlucks.attackMs, '', 'no attack figure before the first pluck');
+
+    assert.equal(view({ ...base, inputLoad: 1.4, inputPeak: 1.6 }, 0).peakFrac, 1, 'the bar stops at full');
+});

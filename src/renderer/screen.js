@@ -834,6 +834,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
     }
     function vtInjectPlayerControl() {
         vtEnsureHudLine();
+        hookState.statsPanelEnsure?.();       // the large delay + CPU panel, when on
         // v3: the stable Plugin controls slot (rail popover), first in line so
         // it stays reachable however many plugins add controls. Older shells:
         // the control bar, before Close.
@@ -927,7 +928,16 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         stats.dataset.vt = 'stats';
         stats.className = 'text-xs text-slate-400 mt-2';
         stats.title = 'Delay virtual tuning adds, and how much of each audio block\'s time the processing uses (near 100% = crackles).';
-        panel.append(title, sel, label, status, stats);
+        const big = document.createElement('label');
+        big.className = 'flex items-center gap-2 mt-2 text-xs text-slate-400 cursor-pointer';
+        const bigBox = document.createElement('input');
+        bigBox.type = 'checkbox';
+        bigBox.dataset.vt = 'bigstats';
+        bigBox.className = 'accent-emerald-500';
+        bigBox.checked = !!hookState.statsPanelEnabled?.();
+        bigBox.onchange = () => hookState.statsPanelSet?.(bigBox.checked);
+        big.append(bigBox, document.createTextNode('Show the delay and CPU in a large panel'));
+        panel.append(title, sel, label, status, stats, big);
         player.style.position = 'relative';
         player.appendChild(panel);
         vtUpdatePlayerControl();
@@ -2478,20 +2488,30 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
     // engine reports the worst block since the previous poll). Load is the
     // busier of the two device callbacks; the output one only runs in split mode.
     function engineStatsView(st, recentPeak) {
-        const view = { cpu: '', level: 'ok', delay: '', delayShort: '' };
+        // The separate figures (cpuNow, cpuPeak, peakFrac, delayMs, attackMs)
+        // are for the large stats panel in the player.
+        const view = { cpu: '', level: 'ok', delay: '', delayShort: '',
+            cpuNow: '', cpuPeak: '', peakFrac: 0, delayMs: '', attackMs: '' };
         if (!st || !st.running) return view;
         const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
         const load = Math.max(num(st.inputLoad), num(st.outputLoad));
         const peak = Math.max(load, num(st.inputPeak), num(st.outputPeak), num(recentPeak));
         // One decimal below 10 %, so a light chain doesn't read as a flat 0 %.
         const pct = (v) => (v < 0.1 ? `${(v * 100).toFixed(1)}%` : `${Math.round(v * 100)}%`);
-        view.cpu = `CPU ${pct(load)} · peak ${pct(peak)}`;
+        view.cpuNow = pct(load);
+        view.cpuPeak = pct(peak);
+        view.peakFrac = Math.min(1, peak);
+        view.cpu = `CPU ${view.cpuNow} · peak ${view.cpuPeak}`;
         view.level = peak >= 0.8 ? 'high' : peak >= 0.5 ? 'warn' : 'ok';
         const dt = st.dropTune || {};
         if (dt.shifting) {
-            view.delayShort = `+${num(dt.averageMs).toFixed(1)} ms`;
+            view.delayMs = num(dt.averageMs).toFixed(1);
+            view.delayShort = `+${view.delayMs} ms`;
             view.delay = `Virtual tuning ${view.delayShort}`;
-            if (num(dt.plucks) > 0 && num(dt.attackMs) > 0) view.delay += ` (attack ${num(dt.attackMs).toFixed(1)} ms)`;
+            if (num(dt.plucks) > 0 && num(dt.attackMs) > 0) {
+                view.attackMs = num(dt.attackMs).toFixed(1);
+                view.delay += ` (attack ${view.attackMs} ms)`;
+            }
         }
         return view;
     }
@@ -2579,6 +2599,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         const hud = document.getElementById('ae-hud-vt');
         return (enginePanelEl && enginePanelEl.offsetParent !== null)
             || !!document.getElementById('ae-vt-panel-float')
+            || !!document.getElementById('ae-stats-big')
             || !!(hud && hud.offsetParent !== null);
     }
     function renderEngineStats() {
@@ -2612,7 +2633,154 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             panelStats.textContent = [v.delay || (v.cpu ? 'Virtual tuning: not shifting' : ''), v.cpu,
                 vtCurrentLeak().text].filter(Boolean).join(' · ');
         }
+        renderStatsPanel(v);
     }
+
+    // ── Large delay + CPU panel in the player ─────────────────────────────────
+    // Optional (off by default): the same figures as the HUD line, in large
+    // type, for recording a video or checking a tone. Toggled on the Audio
+    // screen or in the player's Virtual tuning panel; × also turns it off.
+    // Drag it by its title; the position is kept.
+    const STATS_PANEL_KEY = 'feedBack.vtStatsPanel';
+    const STATS_PANEL_POS_KEY = 'feedBack.vtStatsPanel.pos';
+    const statsPanelCheckbox = $('ae-stats-panel');
+    function statsPanelEnabled() {
+        try { return localStorage.getItem(STATS_PANEL_KEY) === '1'; } catch (_) { return false; }
+    }
+    function setStatsPanelEnabled(on) {
+        try { localStorage.setItem(STATS_PANEL_KEY, on ? '1' : '0'); } catch (_) { /* ignore */ }
+        if (statsPanelCheckbox) statsPanelCheckbox.checked = on;
+        const inVt = document.querySelector('#ae-vt-panel-float [data-vt="bigstats"]');
+        if (inVt) inVt.checked = on;
+        ensureStatsPanel();
+    }
+    if (statsPanelCheckbox) {
+        statsPanelCheckbox.checked = statsPanelEnabled();
+        statsPanelCheckbox.addEventListener('change', () => setStatsPanelEnabled(statsPanelCheckbox.checked));
+    }
+    function statsPanelRow(label, valueStyle) {
+        const row = document.createElement('div');
+        const lab = document.createElement('div');
+        lab.textContent = label;
+        lab.style.cssText = 'font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;';
+        const val = document.createElement('div');
+        val.style.cssText = valueStyle;
+        const sub = document.createElement('div');
+        sub.style.cssText = 'font-size:13px;color:#cbd5e1;min-height:18px;';
+        row.append(lab, val, sub);
+        return { row, val, sub };
+    }
+    function ensureStatsPanel() {
+        const existing = document.getElementById('ae-stats-big');
+        const player = document.getElementById('player');
+        if (!statsPanelEnabled() || !player) {
+            if (existing) existing.remove();
+            return;
+        }
+        if (existing) {
+            if (existing.parentElement !== player) player.appendChild(existing);
+            return;
+        }
+        const panel = document.createElement('div');
+        panel.id = 'ae-stats-big';
+        panel.style.cssText = 'position:absolute;top:80px;right:16px;z-index:100;width:250px;padding:12px 16px 14px;'
+            + 'background:rgba(15,23,42,0.88);border:1px solid #334155;border-radius:14px;'
+            + 'box-shadow:0 10px 30px rgba(0,0,0,0.5);color:#e2e8f0;user-select:none;';
+        try {
+            const pos = JSON.parse(localStorage.getItem(STATS_PANEL_POS_KEY) || 'null');
+            if (pos && Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
+                panel.style.left = `${Math.max(0, pos.left)}px`;
+                panel.style.top = `${Math.max(0, pos.top)}px`;
+                panel.style.right = 'auto';
+            }
+        } catch (_) { /* default spot */ }
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;cursor:move;margin-bottom:6px;';
+        const title = document.createElement('span');
+        title.dataset.sp = 'title';
+        title.style.cssText = 'font-size:14px;font-weight:600;color:#6ee7b7;';
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = '×';
+        close.title = 'Hide (turn it back on in the Virtual tuning panel or on the Audio screen)';
+        close.style.cssText = 'font-size:20px;line-height:1;color:#64748b;background:none;border:0;cursor:pointer;';
+        close.onclick = () => setStatsPanelEnabled(false);
+        head.append(title, close);
+        const delay = statsPanelRow('Added delay', 'font-size:40px;font-weight:700;line-height:1.1;color:#34d399;font-variant-numeric:tabular-nums;');
+        delay.row.dataset.sp = 'delay';
+        const cpu = statsPanelRow('Audio CPU', 'font-size:34px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;');
+        cpu.row.dataset.sp = 'cpu';
+        cpu.row.style.marginTop = '10px';
+        const bar = document.createElement('div');
+        bar.style.cssText = 'height:6px;border-radius:3px;background:#1e293b;margin-top:4px;overflow:hidden;';
+        const fill = document.createElement('div');
+        fill.dataset.sp = 'bar';
+        fill.style.cssText = 'height:100%;width:0;background:#34d399;transition:width 0.3s;';
+        bar.appendChild(fill);
+        cpu.row.appendChild(bar);
+        panel.append(head, delay.row, cpu.row);
+        panel._sp = { title, delay, cpu, fill };
+        // Drag by the title row; keep it inside the player.
+        head.addEventListener('pointerdown', (e) => {
+            if (e.target === close) return;
+            e.preventDefault();
+            const startX = e.clientX, startY = e.clientY;
+            const startLeft = panel.offsetLeft, startTop = panel.offsetTop;
+            const move = (ev) => {
+                const maxL = Math.max(0, player.clientWidth - panel.offsetWidth);
+                const maxT = Math.max(0, player.clientHeight - panel.offsetHeight);
+                panel.style.left = `${Math.min(maxL, Math.max(0, startLeft + ev.clientX - startX))}px`;
+                panel.style.top = `${Math.min(maxT, Math.max(0, startTop + ev.clientY - startY))}px`;
+                panel.style.right = 'auto';
+            };
+            const up = () => {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', up);
+                try {
+                    localStorage.setItem(STATS_PANEL_POS_KEY,
+                        JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop }));
+                } catch (_) { /* ignore */ }
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+        });
+        player.style.position = 'relative';
+        player.appendChild(panel);
+        renderStatsPanel(engineView);
+    }
+    function renderStatsPanel(view) {
+        const panel = document.getElementById('ae-stats-big');
+        if (!panel || !panel._sp) return;
+        const v = view || engineView || {};
+        const { title, delay, cpu, fill } = panel._sp;
+        const mode = typeof vtMode === 'function' ? vtMode() : 0;
+        const label = mode === 0 ? 'off' : (vtShortLabel || (mode === 'auto' ? 'match song' : `${vtFmtSemis(mode)} fixed`));
+        title.textContent = `Virtual tuning ${label}`;
+        if (!audioRunning || !v.cpuNow) {
+            delay.val.textContent = '—';
+            delay.sub.textContent = 'Audio engine not running';
+            cpu.val.textContent = '—';
+            cpu.sub.textContent = '';
+            fill.style.width = '0';
+            return;
+        }
+        if (v.delayMs) {
+            delay.val.textContent = `+${v.delayMs} ms`;
+            delay.sub.textContent = v.attackMs ? `attack ${v.attackMs} ms` : 'average while shifting';
+        } else {
+            delay.val.textContent = '0 ms';
+            delay.sub.textContent = mode === 0 ? 'virtual tuning off' : 'nothing to shift';
+        }
+        const colour = v.level === 'high' ? '#f87171' : v.level === 'warn' ? '#fbbf24' : '#e2e8f0';
+        cpu.val.textContent = v.cpuNow;
+        cpu.val.style.color = colour;
+        cpu.sub.textContent = `peak ${v.cpuPeak} (last 3 s)`;
+        fill.style.width = `${Math.round((v.peakFrac || 0) * 100)}%`;
+        fill.style.background = v.level === 'high' ? '#f87171' : v.level === 'warn' ? '#fbbf24' : '#34d399';
+    }
+    hookState.statsPanelEnsure = ensureStatsPanel;
+    hookState.statsPanelSet = setStatsPanelEnabled;
+    hookState.statsPanelEnabled = statsPanelEnabled;
     // Callable from the virtual-tuning code above, which can run before this
     // part of the script has (song events): only once it's defined.
     hookState.engineStatsRender = renderEngineStats;
