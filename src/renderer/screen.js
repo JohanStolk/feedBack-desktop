@@ -938,7 +938,10 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         bigBox.onchange = () => hookState.statsPanelSet?.(bigBox.checked);
         big.append(bigBox, document.createTextNode('Show the delay and CPU in a large panel'));
         panel.append(title, sel, label, status, stats, big);
-        player.style.position = 'relative';
+        // #player.active is position:fixed (the whole window), which already
+        // anchors absolute children. Never set an inline position on it: a
+        // relative #player drops into the page flow next to the sidebar.
+        if (player.style.position === 'relative') player.style.position = '';
         player.appendChild(panel);
         vtUpdatePlayerControl();
         hookState.engineStatsRender?.();
@@ -2744,7 +2747,10 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             window.addEventListener('pointermove', move);
             window.addEventListener('pointerup', up);
         });
-        player.style.position = 'relative';
+        // #player.active is position:fixed (the whole window), which already
+        // anchors absolute children. Never set an inline position on it: a
+        // relative #player drops into the page flow next to the sidebar.
+        if (player.style.position === 'relative') player.style.position = '';
         player.appendChild(panel);
         renderStatsPanel(engineView);
     }
@@ -4618,7 +4624,10 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             <span class="text-sm font-semibold text-slate-200">Tone Switching</span>
             <button type="button" onclick="window._closeChainPanel && window._closeChainPanel()" class="text-slate-500 hover:text-white text-lg leading-none">&times;</button>
         </div><div class="text-xs text-slate-400 animate-pulse">Loading...</div>`;
-        player.style.position = 'relative';
+        // #player.active is position:fixed (the whole window), which already
+        // anchors absolute children. Never set an inline position on it: a
+        // relative #player drops into the page flow next to the sidebar.
+        if (player.style.position === 'relative') player.style.position = '';
         player.appendChild(panel);
 
         let toneChanges = [];
@@ -4843,7 +4852,10 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         </div>`;
 
         panel.innerHTML = html;
-        player.style.position = 'relative';
+        // #player.active is position:fixed (the whole window), which already
+        // anchors absolute children. Never set an inline position on it: a
+        // relative #player drops into the page flow next to the sidebar.
+        if (player.style.position === 'relative') player.style.position = '';
         player.appendChild(panel);
 
         // Active indicator — shows the live tone state resolved through whichever
