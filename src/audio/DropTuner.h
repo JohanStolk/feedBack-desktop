@@ -7,7 +7,7 @@
 
 namespace slopsmith {
 
-// Virtual tuning: a real-time "drop pedal" for the instrument input.
+// Magic Retune: a real-time "drop pedal" for the instrument input.
 //
 // Shifts the input down (or up) by a number of semitones so a bass/guitar in
 // standard tuning sounds like a lower tuning (e.g. -6 → Bb standard). Applied

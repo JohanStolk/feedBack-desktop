@@ -660,7 +660,7 @@ export function initAudioBridge(): void {
         }
     });
 
-    // Virtual drop tuning (semitones, 0 = off). typeof-guarded fail-soft like
+    // Magic Retune (semitones, 0 = off). typeof-guarded fail-soft like
     // setMonitorKill; coerced to a finite number for the N-API IsNumber() guard.
     ipcMain.handle('audio:setDropTuneSemitones', (_event, semitones: number) => {
         const value = Number(semitones);
@@ -673,14 +673,14 @@ export function initAudioBridge(): void {
         return typeof audio?.getDropTuneSemitones === 'function' ? audio.getDropTuneSemitones() : 0;
     });
 
-    // Live callback load + virtual-tuning delay (src/audio/AudioEngine.h,
+    // Live callback load + Magic Retune delay (src/audio/AudioEngine.h,
     // EngineStats). Polled by the Audio screen and the player's Tuning panel;
     // each call takes the peaks since the previous one. null without the addon.
     ipcMain.handle('audio:getEngineStats', () => {
         return typeof audio?.getEngineStats === 'function' ? audio.getEngineStats() : null;
     });
 
-    // Per-song virtual-tuning chart: shift change points and each note's
+    // Per-song Magic Retune chart: shift change points and each note's
     // expected input pitch (see src/audio/DropTuner.h). Anything that isn't a
     // plain object clears it; the addon validates the arrays.
     ipcMain.handle('audio:setDropTuneChart', (_event, chart: unknown) => {

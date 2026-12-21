@@ -1,4 +1,4 @@
-// Unit tests for slopsmith::DropTuner (virtual drop tuning). JUCE-free,
+// Unit tests for slopsmith::DropTuner (Magic Retune). JUCE-free,
 // platform-independent — exit 0 = pass. Uses its own CHECK (assert() is
 // compiled out in Release builds).
 #include "DropTuner.h"

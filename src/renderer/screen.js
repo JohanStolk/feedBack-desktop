@@ -135,7 +135,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         };
     }
 
-    // ── Virtual tuning: match each song + chart priming ───────────────────────
+    // ── Magic Retune: match each song + chart priming ───────────────────────
     // The native DropTuner (src/audio/DropTuner.h) shifts the instrument input.
     // During a song it also gets the song's chart and clock:
     //  - "Match each song" (selector value "auto"): the shift comes from the
@@ -480,7 +480,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             .join('; ');
     }
 
-    // Which re-fret applies to a part, from the virtual-tuning `mode` ('auto'
+    // Which re-fret applies to a part, from the Magic Retune `mode` ('auto'
     // or fixed semitones) and the re-fret setting: 'auto' (match each song:
     // only chord parts across a dropped string; fixed: whenever the chart
     // doesn't fit the shift), 'always' (match each song: every mixed tuning),
@@ -522,7 +522,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         if (semis === vtSent) return;
         vtSent = semis;
         Promise.resolve(api.setDropTuneSemitones?.(semis))
-            .catch((e) => console.warn('[audio-engine] virtual tuning: setDropTuneSemitones failed:', e));
+            .catch((e) => console.warn('[audio-engine] Magic Retune: setDropTuneSemitones failed:', e));
     }
     // Tells the highway whether the input is shifted: the 3D highway then names
     // notes as fingered on a standard-tuned instrument (window.feedBack.virtualTuning).
@@ -666,7 +666,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         chart.noteHz = hints.hz;
         if (typeof api.setDropTuneChart !== 'function') return;   // older addon: no chart
         Promise.resolve(api.setDropTuneChart(chart))
-            .catch((e) => console.warn('[audio-engine] virtual tuning: setDropTuneChart failed:', e));
+            .catch((e) => console.warn('[audio-engine] Magic Retune: setDropTuneChart failed:', e));
         vtChartSet = true;
         // Song clock for the engine, every frame, with the practice speed so
         // its extrapolation between frames matches slowed playback. Plain
@@ -684,7 +684,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             Promise.resolve(api.setDropTuneClock?.(t, !!(bus && bus.isPlaying), speed())).catch(() => {});
         };
         tick();
-        console.info('[audio-engine] virtual tuning:', auto ? 'match song' : `fixed ${mode}`, perString,
+        console.info('[audio-engine] Magic Retune:', auto ? 'match song' : `fixed ${mode}`, perString,
             '-', (chart.shiftTimes || []).length, 'shift points,', hints.t.length, 'primed notes');
     }
     function vtSongTitle(hw) {
@@ -737,7 +737,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         try {
             return await caps.dispatch({ capability: 'chart-transform', command, source: 'audio_engine', payload: payload || {} });
         } catch (e) {
-            console.warn(`[audio-engine] virtual tuning: chart-transform ${command} failed:`, e);
+            console.warn(`[audio-engine] Magic Retune: chart-transform ${command} failed:`, e);
             return null;
         }
     }
@@ -782,7 +782,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         if (!hookState.vtRefretRegistered) {
             const res = await vtChartTransform('register-provider', {
                 providerId: VT_REFRET_PROVIDER,
-                label: 'Virtual tuning: re-fret drop tunings',
+                label: 'Magic Retune: re-fret drop tunings',
                 transform: (input) => (hookState.vtRefretTransform ? hookState.vtRefretTransform(input) : null),
             });
             if (!res || res.outcome === 'degraded' || /error|no-owner|no-handler|unsupported/.test(String(res.status))) return;
@@ -815,7 +815,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         return mode === 'auto' ? 'Tuning: match song' : `Tuning ${vtFmtSemis(mode)} fixed`;
     }
     // A line in the player's top-left song info, right under "Tuning: …":
-    // the virtual-tuning setting, its delay and the engine load, always in
+    // the Magic Retune setting, its delay and the engine load, always in
     // view while playing. Click: the Tuning panel. Filled by renderEngineStats.
     function vtEnsureHudLine() {
         const anchor = document.getElementById('hud-tuning-targets') || document.getElementById('hud-tuning');
@@ -825,7 +825,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             line = document.createElement('div');
             line.id = 'ae-hud-vt';
             line.className = 'text-xs mt-0.5 cursor-pointer text-gray-500 hidden';
-            line.title = 'Virtual tuning (with the delay it adds) and how much of each audio block\'s time '
+            line.title = 'Magic Retune (with the delay it adds) and how much of each audio block\'s time '
                 + 'the processing uses (near 100% = crackles). Click for the Tuning panel.';
             line.onclick = () => vtTogglePanel();
         }
@@ -834,6 +834,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
     }
     function vtInjectPlayerControl() {
         vtEnsureHudLine();
+        hookState.statsPanelEnsure?.();       // the large delay + CPU panel, when on
         // v3: the stable Plugin controls slot (rail popover), first in line so
         // it stays reachable however many plugins add controls. Older shells:
         // the control bar, before Close.
@@ -848,7 +849,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             btn.type = 'button';
             btn.className = 'px-3 py-1.5 rounded-lg text-xs transition';
             btn.style.cssText = 'background:rgba(6,78,59,0.45);color:#6ee7b7;';
-            btn.title = 'Virtual tuning for this song';
+            btn.title = 'Magic Retune for this song';
             btn.onclick = () => vtTogglePanel();
             if (slot) {
                 slot.prepend(btn);
@@ -887,7 +888,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         panel.className = 'bg-slate-900 border border-slate-700 rounded-xl p-4 shadow-2xl';
         const title = document.createElement('div');
         title.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;';
-        title.innerHTML = '<span class="text-sm font-semibold text-slate-300">Virtual tuning</span>';
+        title.innerHTML = '<span class="text-sm font-semibold text-slate-300">Magic Retune</span>';
         const close = document.createElement('button');
         close.type = 'button';
         close.textContent = '×';
@@ -926,9 +927,21 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         const stats = document.createElement('div');
         stats.dataset.vt = 'stats';
         stats.className = 'text-xs text-slate-400 mt-2';
-        stats.title = 'Delay virtual tuning adds, and how much of each audio block\'s time the processing uses (near 100% = crackles).';
-        panel.append(title, sel, label, status, stats);
-        player.style.position = 'relative';
+        stats.title = 'Delay Magic Retune adds, and how much of each audio block\'s time the processing uses (near 100% = crackles).';
+        const big = document.createElement('label');
+        big.className = 'flex items-center gap-2 mt-2 text-xs text-slate-400 cursor-pointer';
+        const bigBox = document.createElement('input');
+        bigBox.type = 'checkbox';
+        bigBox.dataset.vt = 'bigstats';
+        bigBox.className = 'accent-emerald-500';
+        bigBox.checked = !!hookState.statsPanelEnabled?.();
+        bigBox.onchange = () => hookState.statsPanelSet?.(bigBox.checked);
+        big.append(bigBox, document.createTextNode('Show the delay and CPU in a large panel'));
+        panel.append(title, sel, label, status, stats, big);
+        // #player.active is position:fixed (the whole window), which already
+        // anchors absolute children. Never set an inline position on it: a
+        // relative #player drops into the page flow next to the sidebar.
+        if (player.style.position === 'relative') player.style.position = '';
         player.appendChild(panel);
         vtUpdatePlayerControl();
         hookState.engineStatsRender?.();
@@ -1946,7 +1959,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
                 }
                 // Push immediately, like monitorKill: the native default is off.
                 try { await applyDropTuneSetting(); }
-                catch (e) { console.warn('[audio-engine] virtual tuning restore failed:', e); }
+                catch (e) { console.warn('[audio-engine] Magic Retune restore failed:', e); }
             }
 
             // Respect refreshDeviceOptions's fail-closed verdict: if the
@@ -2471,41 +2484,51 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
     // ── Metering ──────────────────────────────────────────────────────────────
     let meterPollInterval = null;
 
-    // ── Engine load + virtual-tuning delay ────────────────────────────────────
+    // ── Engine load + Magic Retune delay ────────────────────────────────────
     // ES-PURE-BEGIN — pure helper, loaded by tests/engine-stats.test.js.
     // Display text for audio.getEngineStats() (null when the addon lacks it).
     // `recentPeak`: the worst load the caller saw over its last few polls (the
     // engine reports the worst block since the previous poll). Load is the
     // busier of the two device callbacks; the output one only runs in split mode.
     function engineStatsView(st, recentPeak) {
-        const view = { cpu: '', level: 'ok', delay: '', delayShort: '' };
+        // The separate figures (cpuNow, cpuPeak, peakFrac, delayMs, attackMs)
+        // are for the large stats panel in the player.
+        const view = { cpu: '', level: 'ok', delay: '', delayShort: '',
+            cpuNow: '', cpuPeak: '', peakFrac: 0, delayMs: '', attackMs: '' };
         if (!st || !st.running) return view;
         const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
         const load = Math.max(num(st.inputLoad), num(st.outputLoad));
         const peak = Math.max(load, num(st.inputPeak), num(st.outputPeak), num(recentPeak));
         // One decimal below 10 %, so a light chain doesn't read as a flat 0 %.
         const pct = (v) => (v < 0.1 ? `${(v * 100).toFixed(1)}%` : `${Math.round(v * 100)}%`);
-        view.cpu = `CPU ${pct(load)} · peak ${pct(peak)}`;
+        view.cpuNow = pct(load);
+        view.cpuPeak = pct(peak);
+        view.peakFrac = Math.min(1, peak);
+        view.cpu = `CPU ${view.cpuNow} · peak ${view.cpuPeak}`;
         view.level = peak >= 0.8 ? 'high' : peak >= 0.5 ? 'warn' : 'ok';
         const dt = st.dropTune || {};
         if (dt.shifting) {
-            view.delayShort = `+${num(dt.averageMs).toFixed(1)} ms`;
-            view.delay = `Virtual tuning ${view.delayShort}`;
-            if (num(dt.plucks) > 0 && num(dt.attackMs) > 0) view.delay += ` (attack ${num(dt.attackMs).toFixed(1)} ms)`;
+            view.delayMs = num(dt.averageMs).toFixed(1);
+            view.delayShort = `+${view.delayMs} ms`;
+            view.delay = `Magic Retune ${view.delayShort}`;
+            if (num(dt.plucks) > 0 && num(dt.attackMs) > 0) {
+                view.attackMs = num(dt.attackMs).toFixed(1);
+                view.delay += ` (attack ${view.attackMs} ms)`;
+            }
         }
         return view;
     }
-    // The player HUD line under the song's tuning: the virtual-tuning setting
+    // The player HUD line under the song's tuning: the Magic Retune setting
     // for this song (`vtLabel`, '' when off) with its delay, and the load.
     function engineHudText(view, vtLabel, leak) {
         const parts = [];
-        if (vtLabel) parts.push(`Virtual tuning ${vtLabel}${view && view.delayShort ? ` · ${view.delayShort}` : ''}`);
+        if (vtLabel) parts.push(`Magic Retune ${vtLabel}${view && view.delayShort ? ` · ${view.delayShort}` : ''}`);
         if (view && view.cpu) parts.push(view.cpu);
         if (leak && leak.text) parts.push(leak.text);
         return parts.join(' · ');
     }
     // A warning when something besides the engine may be playing the raw,
-    // unshifted input while virtual tuning is on: then every note sounds twice
+    // unshifted input while Magic Retune is on: then every note sounds twice
     // (original + shifted). `nam`: NAM Tone runs its browser (WASM) amp on a
     // live input stream, so it certainly plays it; `streams`: live raw input
     // streams opened in the page by anything (a plugin may only analyse them).
@@ -2564,7 +2587,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         // forwarded there), so a report can be matched to it afterwards.
         if (leak.text !== vtLeakLogged) {
             vtLeakLogged = leak.text;
-            if (leak.text) console.warn('[audio-engine] virtual tuning:', leak.text);
+            if (leak.text) console.warn('[audio-engine] Magic Retune:', leak.text);
         }
         return leak;
     }
@@ -2579,6 +2602,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         const hud = document.getElementById('ae-hud-vt');
         return (enginePanelEl && enginePanelEl.offsetParent !== null)
             || !!document.getElementById('ae-vt-panel-float')
+            || !!document.getElementById('ae-stats-big')
             || !!(hud && hud.offsetParent !== null);
     }
     function renderEngineStats() {
@@ -2609,11 +2633,161 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         }
         const panelStats = document.querySelector('#ae-vt-panel-float [data-vt="stats"]');
         if (panelStats) {
-            panelStats.textContent = [v.delay || (v.cpu ? 'Virtual tuning: not shifting' : ''), v.cpu,
+            panelStats.textContent = [v.delay || (v.cpu ? 'Magic Retune: not shifting' : ''), v.cpu,
                 vtCurrentLeak().text].filter(Boolean).join(' · ');
         }
+        renderStatsPanel(v);
     }
-    // Callable from the virtual-tuning code above, which can run before this
+
+    // ── Large delay + CPU panel in the player ─────────────────────────────────
+    // Optional (off by default): the same figures as the HUD line, in large
+    // type, for recording a video or checking a tone. Toggled on the Audio
+    // screen or in the player's Magic Retune panel; × also turns it off.
+    // Drag it by its title; the position is kept.
+    const STATS_PANEL_KEY = 'feedBack.vtStatsPanel';
+    const STATS_PANEL_POS_KEY = 'feedBack.vtStatsPanel.pos';
+    const statsPanelCheckbox = $('ae-stats-panel');
+    function statsPanelEnabled() {
+        try { return localStorage.getItem(STATS_PANEL_KEY) === '1'; } catch (_) { return false; }
+    }
+    function setStatsPanelEnabled(on) {
+        try { localStorage.setItem(STATS_PANEL_KEY, on ? '1' : '0'); } catch (_) { /* ignore */ }
+        if (statsPanelCheckbox) statsPanelCheckbox.checked = on;
+        const inVt = document.querySelector('#ae-vt-panel-float [data-vt="bigstats"]');
+        if (inVt) inVt.checked = on;
+        ensureStatsPanel();
+    }
+    if (statsPanelCheckbox) {
+        statsPanelCheckbox.checked = statsPanelEnabled();
+        statsPanelCheckbox.addEventListener('change', () => setStatsPanelEnabled(statsPanelCheckbox.checked));
+    }
+    function statsPanelRow(label, valueStyle) {
+        const row = document.createElement('div');
+        const lab = document.createElement('div');
+        lab.textContent = label;
+        lab.style.cssText = 'font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;';
+        const val = document.createElement('div');
+        val.style.cssText = valueStyle;
+        const sub = document.createElement('div');
+        sub.style.cssText = 'font-size:13px;color:#cbd5e1;min-height:18px;';
+        row.append(lab, val, sub);
+        return { row, val, sub };
+    }
+    function ensureStatsPanel() {
+        const existing = document.getElementById('ae-stats-big');
+        const player = document.getElementById('player');
+        if (!statsPanelEnabled() || !player) {
+            if (existing) existing.remove();
+            return;
+        }
+        if (existing) {
+            if (existing.parentElement !== player) player.appendChild(existing);
+            return;
+        }
+        const panel = document.createElement('div');
+        panel.id = 'ae-stats-big';
+        panel.style.cssText = 'position:absolute;top:80px;right:16px;z-index:100;width:250px;padding:12px 16px 14px;'
+            + 'background:rgba(15,23,42,0.88);border:1px solid #334155;border-radius:14px;'
+            + 'box-shadow:0 10px 30px rgba(0,0,0,0.5);color:#e2e8f0;user-select:none;';
+        try {
+            const pos = JSON.parse(localStorage.getItem(STATS_PANEL_POS_KEY) || 'null');
+            if (pos && Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
+                panel.style.left = `${Math.max(0, pos.left)}px`;
+                panel.style.top = `${Math.max(0, pos.top)}px`;
+                panel.style.right = 'auto';
+            }
+        } catch (_) { /* default spot */ }
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;cursor:move;margin-bottom:6px;';
+        const title = document.createElement('span');
+        title.dataset.sp = 'title';
+        title.style.cssText = 'font-size:14px;font-weight:600;color:#6ee7b7;';
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = '×';
+        close.title = 'Hide (turn it back on in the Magic Retune panel or on the Audio screen)';
+        close.style.cssText = 'font-size:20px;line-height:1;color:#64748b;background:none;border:0;cursor:pointer;';
+        close.onclick = () => setStatsPanelEnabled(false);
+        head.append(title, close);
+        const delay = statsPanelRow('Added delay', 'font-size:40px;font-weight:700;line-height:1.1;color:#34d399;font-variant-numeric:tabular-nums;');
+        delay.row.dataset.sp = 'delay';
+        const cpu = statsPanelRow('Audio CPU', 'font-size:34px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;');
+        cpu.row.dataset.sp = 'cpu';
+        cpu.row.style.marginTop = '10px';
+        const bar = document.createElement('div');
+        bar.style.cssText = 'height:6px;border-radius:3px;background:#1e293b;margin-top:4px;overflow:hidden;';
+        const fill = document.createElement('div');
+        fill.dataset.sp = 'bar';
+        fill.style.cssText = 'height:100%;width:0;background:#34d399;transition:width 0.3s;';
+        bar.appendChild(fill);
+        cpu.row.appendChild(bar);
+        panel.append(head, delay.row, cpu.row);
+        panel._sp = { title, delay, cpu, fill };
+        // Drag by the title row; keep it inside the player.
+        head.addEventListener('pointerdown', (e) => {
+            if (e.target === close) return;
+            e.preventDefault();
+            const startX = e.clientX, startY = e.clientY;
+            const startLeft = panel.offsetLeft, startTop = panel.offsetTop;
+            const move = (ev) => {
+                const maxL = Math.max(0, player.clientWidth - panel.offsetWidth);
+                const maxT = Math.max(0, player.clientHeight - panel.offsetHeight);
+                panel.style.left = `${Math.min(maxL, Math.max(0, startLeft + ev.clientX - startX))}px`;
+                panel.style.top = `${Math.min(maxT, Math.max(0, startTop + ev.clientY - startY))}px`;
+                panel.style.right = 'auto';
+            };
+            const up = () => {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', up);
+                try {
+                    localStorage.setItem(STATS_PANEL_POS_KEY,
+                        JSON.stringify({ left: panel.offsetLeft, top: panel.offsetTop }));
+                } catch (_) { /* ignore */ }
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+        });
+        // #player.active is position:fixed (the whole window), which already
+        // anchors absolute children. Never set an inline position on it: a
+        // relative #player drops into the page flow next to the sidebar.
+        if (player.style.position === 'relative') player.style.position = '';
+        player.appendChild(panel);
+        renderStatsPanel(engineView);
+    }
+    function renderStatsPanel(view) {
+        const panel = document.getElementById('ae-stats-big');
+        if (!panel || !panel._sp) return;
+        const v = view || engineView || {};
+        const { title, delay, cpu, fill } = panel._sp;
+        const mode = typeof vtMode === 'function' ? vtMode() : 0;
+        const label = mode === 0 ? 'off' : (vtShortLabel || (mode === 'auto' ? 'match song' : `${vtFmtSemis(mode)} fixed`));
+        title.textContent = `Magic Retune ${label}`;
+        if (!audioRunning || !v.cpuNow) {
+            delay.val.textContent = '—';
+            delay.sub.textContent = 'Audio engine not running';
+            cpu.val.textContent = '—';
+            cpu.sub.textContent = '';
+            fill.style.width = '0';
+            return;
+        }
+        if (v.delayMs) {
+            delay.val.textContent = `+${v.delayMs} ms`;
+            delay.sub.textContent = v.attackMs ? `attack ${v.attackMs} ms` : 'average while shifting';
+        } else {
+            delay.val.textContent = '0 ms';
+            delay.sub.textContent = mode === 0 ? 'Magic Retune off' : 'nothing to shift';
+        }
+        const colour = v.level === 'high' ? '#f87171' : v.level === 'warn' ? '#fbbf24' : '#e2e8f0';
+        cpu.val.textContent = v.cpuNow;
+        cpu.val.style.color = colour;
+        cpu.sub.textContent = `peak ${v.cpuPeak} (last 3 s)`;
+        fill.style.width = `${Math.round((v.peakFrac || 0) * 100)}%`;
+        fill.style.background = v.level === 'high' ? '#f87171' : v.level === 'warn' ? '#fbbf24' : '#34d399';
+    }
+    hookState.statsPanelEnsure = ensureStatsPanel;
+    hookState.statsPanelSet = setStatsPanelEnabled;
+    hookState.statsPanelEnabled = statsPanelEnabled;
+    // Callable from the Magic Retune code above, which can run before this
     // part of the script has (song events): only once it's defined.
     hookState.engineStatsRender = renderEngineStats;
     function startEngineStats() {
@@ -2836,7 +3010,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             await saveAppliedDeviceSettings({ monitorKill: monitorKillCheckbox.checked });
         });
 
-        // Virtual tuning — shifts the instrument before the detectors and the
+        // Magic Retune — shifts the instrument before the detectors and the
         // tone chain (see src/audio/DropTuner.h). Applies live. "auto" = match
         // each song: the shift follows the loaded song's tuning.
         dropTuneSelect?.addEventListener('change', async () => {
@@ -4450,7 +4624,10 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             <span class="text-sm font-semibold text-slate-200">Tone Switching</span>
             <button type="button" onclick="window._closeChainPanel && window._closeChainPanel()" class="text-slate-500 hover:text-white text-lg leading-none">&times;</button>
         </div><div class="text-xs text-slate-400 animate-pulse">Loading...</div>`;
-        player.style.position = 'relative';
+        // #player.active is position:fixed (the whole window), which already
+        // anchors absolute children. Never set an inline position on it: a
+        // relative #player drops into the page flow next to the sidebar.
+        if (player.style.position === 'relative') player.style.position = '';
         player.appendChild(panel);
 
         let toneChanges = [];
@@ -4675,7 +4852,10 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         </div>`;
 
         panel.innerHTML = html;
-        player.style.position = 'relative';
+        // #player.active is position:fixed (the whole window), which already
+        // anchors absolute children. Never set an inline position on it: a
+        // relative #player drops into the page flow next to the sidebar.
+        if (player.style.position === 'relative') player.style.position = '';
         player.appendChild(panel);
 
         // Active indicator — shows the live tone state resolved through whichever

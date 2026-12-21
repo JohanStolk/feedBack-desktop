@@ -1,4 +1,7 @@
-# Virtual tuning
+# Magic Retune
+
+(Called "virtual tuning" in earlier builds and notes; the code still uses that
+name, e.g. `window.feedBack.virtualTuning` and the `virtualTuning*` helpers.)
 
 Play a song in another tuning without retuning: the engine pitch-shifts the
 instrument input in real time, so a bass or guitar in E standard sounds like
@@ -10,7 +13,7 @@ user-facing help is the text in the 🎸 Audio screen (`src/renderer/screen.html
 
 ## Modes
 
-Audio → **Virtual tuning**:
+Audio → **Magic Retune**:
 
 - **Off** (default). The shifter is a bit-exact passthrough.
 - **✨ Match each song.** The shift comes from the loaded arrangement's tuning

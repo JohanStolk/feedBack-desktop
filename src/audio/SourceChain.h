@@ -184,7 +184,7 @@ public:
     // existing amp-sim monitoring is unaffected.
     void setMonitorKill(bool kill) { monitorKill.store(kill); }
     bool isMonitorKilled() const { return monitorKill.load(); }
-    // Virtual drop tuning: shift the instrument by N semitones (0 = off) before
+    // Magic Retune: shift the instrument by N semitones (0 = off) before
     // every consumer — detectors, the verifier's input ring, the tone chain and
     // monitoring — so tuner/scoring hear the same lowered instrument the player
     // hears. See DropTuner.h.

@@ -178,7 +178,7 @@ void SourceChain::processBlock(const float* const* inputData, int numInputChanne
         monoSource = inputCaptureScratch.data();
     }
 
-    // Virtual drop tuning: shift the mono source in place BEFORE every consumer
+    // Magic Retune: shift the mono source in place BEFORE every consumer
     // below (ML detector, input-frame ring / note verifier, noise gate + YIN
     // tuner, signal chain, monitoring). Always called so its input history stays
     // current; with semitones == 0 it leaves the samples untouched.
