@@ -7,9 +7,9 @@
         </div>
         <div class="flex items-center gap-2">
             <span id="ae-engine-delay" class="text-xs text-emerald-400 hidden"
-                  title="The delay virtual tuning adds on top of the device latency: the running average while it shifts, and the average over the first 20 ms after each pluck (when the song's chart is loaded)."></span>
+                  title="The delay Magic Retune adds on top of the device latency: the running average while it shifts, and the average over the first 20 ms after each pluck (when the song's chart is loaded)."></span>
             <span id="ae-engine-cpu" class="text-xs text-slate-500 hidden"
-                  title="How much of each audio block's time the processing uses (amp sims, effects, virtual tuning, detection). Near 100% the device runs out of time and you hear crackles: raise the buffer size or lighten the tone. Peak = the worst block in the last 3 seconds."></span>
+                  title="How much of each audio block's time the processing uses (amp sims, effects, Magic Retune, detection). Near 100% the device runs out of time and you hear crackles: raise the buffer size or lighten the tone. Peak = the worst block in the last 3 seconds."></span>
             <span id="ae-latency" class="text-xs text-slate-500"></span>
             <button id="ae-toggle" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-sm font-medium disabled:opacity-50" disabled>
                 Start
@@ -56,7 +56,7 @@
                 </label>
             </div>
             <div class="md:col-span-2">
-                <label for="ae-drop-tune" class="block text-xs text-slate-400 mb-1">Virtual tuning</label>
+                <label for="ae-drop-tune" class="block text-xs text-slate-400 mb-1">Magic Retune</label>
                 <select id="ae-drop-tune" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm">
                     <option value="0">Off</option>
                     <option value="auto">✨ Match each song</option>
@@ -110,7 +110,7 @@
                            class="w-4 h-4 rounded bg-slate-700 border-slate-600 accent-emerald-500">
                     <span class="text-sm text-slate-300">Show the delay and CPU in a large panel in the player</span>
                 </label>
-                <span class="text-xs text-slate-500">The added delay of virtual tuning and the audio CPU load in large type, for recording a video or comparing tones (for example with and without amp sims). Drag it by its title; × hides it.</span>
+                <span class="text-xs text-slate-500">The added delay of Magic Retune and the audio CPU load in large type, for recording a video or comparing tones (for example with and without amp sims). Drag it by its title; × hides it.</span>
             </div>
             <div class="md:col-span-2">
                 <label class="flex items-center gap-2 cursor-pointer">

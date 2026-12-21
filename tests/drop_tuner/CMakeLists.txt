@@ -1,4 +1,4 @@
-# Virtual drop tuning (src/audio/DropTuner.cpp). JUCE-free: a unit test that
+# Magic Retune (src/audio/DropTuner.cpp). JUCE-free: a unit test that
 # checks pitch, latency bound, sample rates, block-size independence and
 # clamping, an offline render tool (raw float32 in/out) for scoring the
 # shifter on recorded takes, and a per-callback cost benchmark.

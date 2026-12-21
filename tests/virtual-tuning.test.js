@@ -1,4 +1,4 @@
-// Virtual tuning (match each song + chart priming): the pure helpers in
+// Magic Retune (match each song + chart priming): the pure helpers in
 // src/renderer/screen.js between VT-PURE-BEGIN and VT-PURE-END.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -343,7 +343,7 @@ test('re-fret setting: auto / always / off, per mode', () => {
     assert.deepEqual(plain(refretFor(song, single, -2, 'always')).add, [0, 2, 2, 2, 2, 2]);
     assert.equal(refretFor(song, single, -2, 'off'), null);
     assert.deepEqual(plain(refretFor({ tuning: [-5, -5, -5, -5, -5, -5] }, single, -2, 'auto')), { blocked: [0, 1, 2, 3, 4, 5] });
-    assert.equal(refretFor(song, power, 0, 'always'), null, 'virtual tuning off');
+    assert.equal(refretFor(song, power, 0, 'always'), null, 'Magic Retune off');
 });
 
 test('fixed re-fret chart: Drop D one-finger D5 becomes the normal shape at -2', () => {

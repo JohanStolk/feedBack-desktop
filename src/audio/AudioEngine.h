@@ -186,7 +186,7 @@ public:
     }
     bool isMonitorKilled() const { return source0().isMonitorKilled(); }
 
-    // Virtual drop tuning (semitones, 0 = off). Like setMonitorKill a global
+    // Magic Retune (semitones, 0 = off). Like setMonitorKill a global
     // preference: applied to every pooled source so additional inputs are shifted
     // too; plain atomic stores, race-free off the control thread. See DropTuner.h.
     void setDropTuneSemitones(float semitones)
@@ -194,7 +194,7 @@ public:
         pool.forEach([semitones](SourceChain& s) { s.setDropTuneSemitones(semitones); });
     }
     float getDropTuneSemitones() const { return source0().getDropTuneSemitones(); }
-    // The song's virtual-tuning chart and clock, likewise for every source
+    // The song's Magic Retune chart and clock, likewise for every source
     // (each keeps its own copy; set/clear allocate here, off the audio thread).
     void setDropTuneChart(const std::vector<double>& shiftTimes, const std::vector<float>& shiftSemis,
                           const std::vector<double>& noteTimes, const std::vector<float>& noteHz)
@@ -308,7 +308,7 @@ public:
     // ~0.5 s, plus the worst block since the previous call. The input
     // callback runs the instrument chain; in split mode a second callback
     // on the output device mixes the song (outputLoad stays 0 in duplex).
-    // dropTune: the delay virtual tuning adds (source 0, see DropTuner).
+    // dropTune: the delay Magic Retune adds (source 0, see DropTuner).
     struct EngineStats
     {
         bool running = false;

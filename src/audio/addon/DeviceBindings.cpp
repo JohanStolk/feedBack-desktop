@@ -890,7 +890,7 @@ Napi::Value GetLatencyBreakdown(const Napi::CallbackInfo& info)
     return obj;
 }
 
-// Live load + virtual-tuning delay (see AudioEngine::EngineStats). Takes the
+// Live load + Magic Retune delay (see AudioEngine::EngineStats). Takes the
 // peaks: each call reports the worst block since the previous call.
 Napi::Value GetEngineStats(const Napi::CallbackInfo& info)
 {

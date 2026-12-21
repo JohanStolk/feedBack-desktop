@@ -1,4 +1,4 @@
-// Engine load + virtual-tuning delay readout: the pure helper in
+// Engine load + Magic Retune delay readout: the pure helper in
 // src/renderer/screen.js between ES-PURE-BEGIN and ES-PURE-END.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -54,11 +54,11 @@ test('levels: amber from 50 %, red from 80 % peak', () => {
     assert.equal(view({ ...base, inputLoad: 1.3, inputPeak: 1.6 }, 0).cpu, 'CPU 130% · peak 160%');
 });
 
-test('virtual tuning delay only while shifting, attack once measured', () => {
+test('Magic Retune delay only while shifting, attack once measured', () => {
     const shifting = { ...base, dropTune: { shifting: true, nowMs: 9.8, averageMs: 11.04, attackMs: 0, plucks: 0 } };
-    assert.equal(view(shifting, 0).delay, 'Virtual tuning +11.0 ms');
+    assert.equal(view(shifting, 0).delay, 'Magic Retune +11.0 ms');
     const primed = { ...shifting, dropTune: { ...shifting.dropTune, attackMs: 6.26, plucks: 12 } };
-    assert.equal(view(primed, 0).delay, 'Virtual tuning +11.0 ms (attack 6.3 ms)');
+    assert.equal(view(primed, 0).delay, 'Magic Retune +11.0 ms (attack 6.3 ms)');
     const off = { ...base, dropTune: { shifting: false, nowMs: 0, averageMs: 11, attackMs: 6, plucks: 12 } };
     assert.equal(view(off, 0).delay, '');
 });
@@ -66,20 +66,20 @@ test('virtual tuning delay only while shifting, attack once measured', () => {
 test('garbage values read as zero', () => {
     const v = view({ running: true, inputLoad: 'x', inputPeak: NaN, dropTune: { shifting: true, averageMs: null } }, undefined);
     assert.equal(v.cpu, 'CPU 0.0% · peak 0.0%');
-    assert.equal(v.delay, 'Virtual tuning +0.0 ms');
+    assert.equal(v.delay, 'Magic Retune +0.0 ms');
 });
 
-test('HUD line: virtual tuning with its delay, then the load', () => {
+test('HUD line: Magic Retune with its delay, then the load', () => {
     const shifting = view({ ...base, dropTune: { shifting: true, averageMs: 7.06, attackMs: 0, plucks: 0 } }, 0);
-    assert.equal(hudText(shifting, '−2 · re-fret'), 'Virtual tuning −2 · re-fret · +7.1 ms · CPU 23% · peak 31%');
-    assert.equal(hudText(view(base, 0), 'standard'), 'Virtual tuning standard · CPU 23% · peak 31%');
+    assert.equal(hudText(shifting, '−2 · re-fret'), 'Magic Retune −2 · re-fret · +7.1 ms · CPU 23% · peak 31%');
+    assert.equal(hudText(view(base, 0), 'standard'), 'Magic Retune standard · CPU 23% · peak 31%');
     assert.equal(hudText(view(base, 0), ''), 'CPU 23% · peak 31%', 'off: only the load');
-    assert.equal(hudText(view(null, 0), '−2 fixed'), 'Virtual tuning −2 fixed', 'engine stopped: setting only');
+    assert.equal(hudText(view(null, 0), '−2 fixed'), 'Magic Retune −2 fixed', 'engine stopped: setting only');
     assert.equal(hudText(view(null, 0), ''), '');
 });
 
 test('unshifted-input warning: NAM browser amp is certain, other streams are a hint', () => {
-    assert.deepEqual({ ...leak(false, true, 3) }, { level: '', text: '' }, 'virtual tuning off: nothing to warn');
+    assert.deepEqual({ ...leak(false, true, 3) }, { level: '', text: '' }, 'Magic Retune off: nothing to warn');
     assert.deepEqual({ ...leak(true, false, 0) }, { level: '', text: '' });
     const nam = leak(true, true, 1);
     assert.equal(nam.level, 'high');
@@ -88,7 +88,7 @@ test('unshifted-input warning: NAM browser amp is certain, other streams are a h
     assert.equal(other.level, 'warn');
     assert.match(other.text, /^⚠ 2 raw input streams open/);
     assert.match(leak(true, false, 1).text, /^⚠ 1 raw input stream open/);
-    assert.equal(hudText(view(base, 0), '−1', nam), `Virtual tuning −1 · CPU 23% · peak 31% · ${nam.text}`);
+    assert.equal(hudText(view(base, 0), '−1', nam), `Magic Retune −1 · CPU 23% · peak 31% · ${nam.text}`);
 });
 
 test('separate figures for the large stats panel', () => {
@@ -107,7 +107,7 @@ test('separate figures for the large stats panel', () => {
     const shifting = view({ ...base, dropTune: { shifting: true, averageMs: 7.42, attackMs: 1.31, plucks: 12 } }, 0);
     assert.equal(shifting.delayMs, '7.4');
     assert.equal(shifting.attackMs, '1.3');
-    assert.equal(shifting.delay, 'Virtual tuning +7.4 ms (attack 1.3 ms)', 'the HUD text is unchanged');
+    assert.equal(shifting.delay, 'Magic Retune +7.4 ms (attack 1.3 ms)', 'the HUD text is unchanged');
 
     const noPlucks = view({ ...base, dropTune: { shifting: true, averageMs: 8.3, attackMs: 0, plucks: 0 } }, 0);
     assert.equal(noPlucks.delayMs, '8.3');
