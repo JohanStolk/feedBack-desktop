@@ -2728,13 +2728,24 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         warn.hidden = true;
         panel.append(head, delay.row, cpu.row, warn);
         panel._sp = { title, delay, cpu, fill, warn };
+        // A click (not a drag, not ×) opens the Magic Retune panel, like the
+        // Tuning button: change the mode or re-fret without leaving the song.
+        panel.style.cursor = 'pointer';
+        panel.title = 'Click for the Magic Retune panel; drag the title to move';
+        let dragged = false;
+        panel.addEventListener('click', (e) => {
+            if (e.target === close || dragged) { dragged = false; return; }
+            vtTogglePanel();
+        });
         // Drag by the title row; keep it inside the player.
         head.addEventListener('pointerdown', (e) => {
             if (e.target === close) return;
             e.preventDefault();
             const startX = e.clientX, startY = e.clientY;
             const startLeft = panel.offsetLeft, startTop = panel.offsetTop;
+            dragged = false;
             const move = (ev) => {
+                if (Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) > 3) dragged = true;
                 const maxL = Math.max(0, player.clientWidth - panel.offsetWidth);
                 const maxT = Math.max(0, player.clientHeight - panel.offsetHeight);
                 panel.style.left = `${Math.min(maxL, Math.max(0, startLeft + ev.clientX - startX))}px`;
