@@ -116,8 +116,11 @@ change note by note without clicks.
   mode, the output callback against the block duration: a smoothed average
   (~0.5 s) and the worst block since the last read.
 - Both come through one call, `getEngineStats()` (addon → `audio:getEngineStats`
-  → preload). They show in the Audio screen's status bar and in a line under the
-  song's "Tuning: …" in the player, polled every 500 ms and only while visible.
+  → preload). They show in the Audio screen's status bar and in the player's
+  Tuning panel and large stats panel, polled every 500 ms while the Audio screen
+  or the player is open. The line under the song's "Tuning: …" in the player only
+  appears for a warning (CPU peak ≥ 80 %, or the unshifted-input warning below), so
+  it doesn't cover the chord names there.
 - **Unshifted input warning:** red when NAM Tone runs its browser (WASM) amp on a
   live input stream, amber for any other raw input stream opened in the page
   (`getUserMedia` is wrapped to count them).

@@ -69,13 +69,12 @@ test('garbage values read as zero', () => {
     assert.equal(v.delay, 'Magic Retune +0.0 ms');
 });
 
-test('HUD line: Magic Retune with its delay, then the load', () => {
+test('HUD line: only warnings, so it stays clear of the chord names', () => {
     const shifting = view({ ...base, dropTune: { shifting: true, averageMs: 7.06, attackMs: 0, plucks: 0 } }, 0);
-    assert.equal(hudText(shifting, '−2 · re-fret'), 'Magic Retune −2 · re-fret · +7.1 ms · CPU 23% · peak 31%');
-    assert.equal(hudText(view(base, 0), 'standard'), 'Magic Retune standard · CPU 23% · peak 31%');
-    assert.equal(hudText(view(base, 0), ''), 'CPU 23% · peak 31%', 'off: only the load');
-    assert.equal(hudText(view(null, 0), '−2 fixed'), 'Magic Retune −2 fixed', 'engine stopped: setting only');
-    assert.equal(hudText(view(null, 0), ''), '');
+    assert.equal(hudText(shifting), '', 'shifting at a normal load: nothing');
+    assert.equal(hudText(view(base, 0.6)), '', 'amber load: still nothing');
+    assert.equal(hudText(view(base, 0.8)), 'CPU 23% · peak 80%', 'red load: the CPU figures');
+    assert.equal(hudText(view(null, 0)), '', 'engine stopped');
 });
 
 test('unshifted-input warning: NAM browser amp is certain, other streams are a hint', () => {
@@ -88,7 +87,8 @@ test('unshifted-input warning: NAM browser amp is certain, other streams are a h
     assert.equal(other.level, 'warn');
     assert.match(other.text, /^⚠ 2 raw input streams open/);
     assert.match(leak(true, false, 1).text, /^⚠ 1 raw input stream open/);
-    assert.equal(hudText(view(base, 0), '−1', nam), `Magic Retune −1 · CPU 23% · peak 31% · ${nam.text}`);
+    assert.equal(hudText(view(base, 0), nam), nam.text, 'the leak warning alone');
+    assert.equal(hudText(view(base, 0.9), nam), `CPU 23% · peak 90% · ${nam.text}`);
 });
 
 test('separate figures for the large stats panel', () => {
