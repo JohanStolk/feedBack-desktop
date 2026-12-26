@@ -814,9 +814,9 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         if (vtShortLabel) return `Tuning ${vtShortLabel}`;
         return mode === 'auto' ? 'Tuning: match song' : `Tuning ${vtFmtSemis(mode)} fixed`;
     }
-    // A line in the player's top-left song info, right under "Tuning: …":
-    // the Magic Retune setting, its delay and the engine load, always in
-    // view while playing. Click: the Tuning panel. Filled by renderEngineStats.
+    // A line in the player's top-left song info, right under "Tuning: …",
+    // shown only for a warning (high CPU load, raw input leaking past the
+    // shift). Click: the Tuning panel. Filled by renderEngineStats.
     function vtEnsureHudLine() {
         const anchor = document.getElementById('hud-tuning-targets') || document.getElementById('hud-tuning');
         if (!anchor || !anchor.parentElement) return;
@@ -825,8 +825,8 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             line = document.createElement('div');
             line.id = 'ae-hud-vt';
             line.className = 'text-xs mt-0.5 cursor-pointer text-gray-500 hidden';
-            line.title = 'Magic Retune (with the delay it adds) and how much of each audio block\'s time '
-                + 'the processing uses (near 100% = crackles). Click for the Tuning panel.';
+            line.title = 'An audio warning: high CPU load (near 100% = crackles) or your raw input '
+                + 'playing past Magic Retune. Click for the Tuning panel.';
             line.onclick = () => vtTogglePanel();
         }
         if (anchor.nextElementSibling !== line) anchor.after(line);
@@ -872,7 +872,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             const rf = panel.querySelector('[data-vt="refret"]');
             if (rf && dropTuneRefretSelect && rf.value !== dropTuneRefretSelect.value) rf.value = dropTuneRefretSelect.value;
         }
-        hookState.engineStatsRender?.();      // the HUD line's setting label
+        hookState.engineStatsRender?.();      // the panels' setting label
     }
     function vtClosePanel() {
         const panel = document.getElementById('ae-vt-panel-float');
@@ -2518,12 +2518,13 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         }
         return view;
     }
-    // The player HUD line under the song's tuning: the Magic Retune setting
-    // for this song (`vtLabel`, '' when off) with its delay, and the load.
-    function engineHudText(view, vtLabel, leak) {
+    // The player HUD line under the song's tuning: only when something needs
+    // attention, so it stays clear of the chord names there. The CPU load once
+    // it is high (peak 80 % or more), and the input-leak warning. The setting
+    // and the delay are in the Magic Retune panel and the large stats panel.
+    function engineHudText(view, leak) {
         const parts = [];
-        if (vtLabel) parts.push(`Magic Retune ${vtLabel}${view && view.delayShort ? ` · ${view.delayShort}` : ''}`);
-        if (view && view.cpu) parts.push(view.cpu);
+        if (view && view.cpu && view.level === 'high') parts.push(view.cpu);
         if (leak && leak.text) parts.push(leak.text);
         return parts.join(' · ');
     }
@@ -2603,7 +2604,9 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         return (enginePanelEl && enginePanelEl.offsetParent !== null)
             || !!document.getElementById('ae-vt-panel-float')
             || !!document.getElementById('ae-stats-big')
-            || !!(hud && hud.offsetParent !== null);
+            // The HUD line is hidden until there's a warning, so poll while it
+            // sits in the open player, not only while it shows.
+            || !!(hud && hud.closest('#player.active'));
     }
     function renderEngineStats() {
         const v = engineView || { cpu: '', level: 'ok', delay: '' };
@@ -2620,10 +2623,8 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         }
         const hud = document.getElementById('ae-hud-vt');
         if (hud) {
-            const mode = typeof vtMode === 'function' ? vtMode() : 0;
-            const label = mode === 0 ? '' : (vtShortLabel || (mode === 'auto' ? 'match song' : `${vtFmtSemis(mode)} fixed`));
             const leak = vtCurrentLeak();
-            hud.textContent = engineHudText(v, label, leak);
+            hud.textContent = engineHudText(v, leak);
             hud.classList.toggle('hidden', !hud.textContent);
             const level = leak.level === 'high' || v.level === 'high' ? 'high'
                 : leak.level === 'warn' || v.level === 'warn' ? 'warn' : 'ok';
@@ -2640,7 +2641,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
     }
 
     // ── Large delay + CPU panel in the player ─────────────────────────────────
-    // Optional (off by default): the same figures as the HUD line, in large
+    // Optional (off by default): the setting, delay and load, in large
     // type, for recording a video or checking a tone. Toggled on the Audio
     // screen or in the player's Magic Retune panel; × also turns it off.
     // Drag it by its title; the position is kept.
@@ -2721,8 +2722,12 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         fill.style.cssText = 'height:100%;width:0;background:#34d399;transition:width 0.3s;';
         bar.appendChild(fill);
         cpu.row.appendChild(bar);
-        panel.append(head, delay.row, cpu.row);
-        panel._sp = { title, delay, cpu, fill };
+        const warn = document.createElement('div');
+        warn.dataset.sp = 'warn';
+        warn.style.cssText = 'margin-top:8px;max-width:260px;font-size:12px;line-height:1.35;color:#fbbf24;';
+        warn.hidden = true;
+        panel.append(head, delay.row, cpu.row, warn);
+        panel._sp = { title, delay, cpu, fill, warn };
         // Drag by the title row; keep it inside the player.
         head.addEventListener('pointerdown', (e) => {
             if (e.target === close) return;
@@ -2758,8 +2763,12 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         const panel = document.getElementById('ae-stats-big');
         if (!panel || !panel._sp) return;
         const v = view || engineView || {};
-        const { title, delay, cpu, fill } = panel._sp;
+        const { title, delay, cpu, fill, warn } = panel._sp;
         const mode = typeof vtMode === 'function' ? vtMode() : 0;
+        const leak = vtCurrentLeak();
+        warn.textContent = leak.text;
+        warn.hidden = !leak.text;
+        warn.style.color = leak.level === 'high' ? '#f87171' : '#fbbf24';
         const label = mode === 0 ? 'off' : (vtShortLabel || (mode === 'auto' ? 'match song' : `${vtFmtSemis(mode)} fixed`));
         title.textContent = `Magic Retune ${label}`;
         if (!audioRunning || !v.cpuNow) {
@@ -2795,10 +2804,10 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         if (hookState.engineStatsInterval) clearInterval(hookState.engineStatsInterval);
         const peaks = [];
         hookState.engineStatsInterval = setInterval(async () => {
-            // Only while someone can see it: the Audio screen, the player's HUD line or panel.
+            // Only while someone can see it: the Audio screen, the player (HUD line or panels).
             if (!engineStatsVisible()) return;
             if (!audioRunning) {
-                engineView = null;              // the HUD line keeps just the setting
+                engineView = null;              // the panels show the engine is off
                 renderEngineStats();
                 return;
             }
