@@ -2792,7 +2792,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         }
         if (v.delayMs) {
             delay.val.textContent = `+${v.delayMs} ms`;
-            delay.sub.textContent = v.attackMs ? `attack ${v.attackMs} ms` : 'average while shifting';
+            delay.sub.textContent = v.attackMs ? `attack ${v.attackMs} ms` : 'average while playing';
         } else {
             delay.val.textContent = '0 ms';
             delay.sub.textContent = mode === 0 ? 'Magic Retune off' : 'nothing to shift';

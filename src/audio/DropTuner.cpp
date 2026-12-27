@@ -15,6 +15,7 @@ constexpr double kRmsFloor = 1e-3;     // quieter than this = unvoiced (keeps th
 constexpr double kXfadeMs = 4.0;
 constexpr double kDefaultSpanMs = 20.0;
 constexpr double kMinSpanMs = 8.0;
+constexpr double kLevelMs = 50.0;       // input level follower for the delay average
 constexpr double kHopMs = 5.3;         // tracker update interval (~256 samples @ 48 kHz)
 // Pitch analysis runs on a lowpassed, decimated copy at about this rate: bass
 // fundamentals stop at kFmax, so ~11-12 kHz keeps every harmonic YIN needs
@@ -56,6 +57,7 @@ void DropTuner::prepare(double sampleRate)
     aSlow = std::exp(-1.0 / (0.050 * sr));
     onsetHoldoff = std::max(1, (int) std::lround(kOnsetHoldoffMs * sr / 1000.0));
     attackLen = std::max(1, (int) std::lround(kAttackMs * sr / 1000.0));
+    aLevel = std::exp(-1.0 / (kLevelMs * 0.001 * sr));
 
     // Analysis path: windowed-sinc lowpass (Blackman) at 0.45 x the analysis
     // rate, evaluated once per `decim` input samples straight from `ring`.
@@ -142,6 +144,8 @@ void DropTuner::reset() noexcept
     seenClockGen = clockGen.load(std::memory_order_acquire) - 1;  // re-read the clock
     avgDelay = 0.0;
     avgSeeded = false;
+    avgHeard = false;
+    levelSq = 0.0;
     attackSum = 0.0;
     attackN = 0;
     statShifting.store(false, std::memory_order_relaxed);
@@ -428,12 +432,13 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
     const float req = requested.load(std::memory_order_relaxed);
     const bool followShifts = chart != nullptr && ! chart->shiftT.empty();
     const bool primed = chart != nullptr && ! chart->noteT.empty();
-    double blockDelaySum = 0.0;
-    int blockDelayN = 0;
+    double blockDelaySum = 0.0, heardDelaySum = 0.0;
+    int blockDelayN = 0, heardDelayN = 0;
 
     for (int i = 0; i < numSamples; ++i)
     {
         const float in = samples[i];
+        levelSq = aLevel * levelSq + (1.0 - aLevel) * (double) in * (double) in;
         ring[(size_t) (written & mask)] = in;
         ++written;
         ++sincePluck;
@@ -585,6 +590,11 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
         }
         blockDelaySum += effDelay;
         ++blockDelayN;
+        if (levelSq >= kRmsFloor * kRmsFloor)
+        {
+            heardDelaySum += effDelay;
+            ++heardDelayN;
+        }
         if (sincePluck < (uint64_t) attackLen)
         {
             attackSum += effDelay;
@@ -610,10 +620,22 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
     if (blockDelayN > 0)
     {
         const double mean = blockDelaySum / blockDelayN;
-        // ~1 s average over the time spent shifting.
-        const double a = 1.0 - std::exp(-(double) blockDelayN / sr / 1.0);
-        avgDelay = avgSeeded ? avgDelay + a * (mean - avgDelay) : mean;
-        avgSeeded = true;
+        // ~1 s average over the time spent shifting, counting only samples
+        // while the player is heard: in silence nothing resets the head, so
+        // it saws through the whole default span and would read high. Until
+        // anything is heard the average follows every sample, so the figure
+        // isn't empty; the first heard block replaces it.
+        const bool heard = heardDelayN > 0;
+        if (heard || ! avgHeard)
+        {
+            const int n = heard ? heardDelayN : blockDelayN;
+            const double m = heard ? heardDelaySum / heardDelayN : mean;
+            const double a = 1.0 - std::exp(-(double) n / sr / 1.0);
+            const bool reseed = ! avgSeeded || (heard && ! avgHeard);
+            avgDelay = reseed ? m : avgDelay + a * (m - avgDelay);
+            avgSeeded = true;
+            avgHeard = avgHeard || heard;
+        }
         statNowMs.store((float) (mean * 1000.0 / sr), std::memory_order_relaxed);
         statAvgMs.store((float) (avgDelay * 1000.0 / sr), std::memory_order_relaxed);
         statShifting.store(true, std::memory_order_relaxed);
