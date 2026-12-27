@@ -482,6 +482,38 @@ static void test_delay_stats_follow_the_shift()
           st.averageMs, kept);
 }
 
+static void test_delay_average_holds_in_silence()
+{
+    // Silence while shifting: nothing resets the head, so it saws through the
+    // default span. The average holds what was measured while playing.
+    const double sr = 48000.0;
+    DropTuner dt;
+    dt.prepare(sr);
+    dt.setSemitones(-6.0f);
+
+    // Shifting before anything is played: the average follows every sample,
+    // so the figure isn't empty.
+    std::vector<float> quiet((size_t) (1.0 * sr), 0.0f);
+    run(dt, quiet, 256);
+    auto st = dt.getDelayStats();
+    CHECK(st.shifting && st.averageMs > 1.0f, "silent start: shifting=%d avg=%.2f", (int) st.shifting,
+          st.averageMs);
+
+    // Playing: the heard samples replace it.
+    auto x = bassNote(55.0, 1.5, sr);
+    run(dt, x, 256);
+    st = dt.getDelayStats();
+    const float played = st.averageMs;
+    CHECK(played > 4.0f && played < 40.0f, "average while playing: %.2f ms", played);
+
+    // A ringing tail (well above -60 dBFS) still counts; true silence holds.
+    run(dt, std::vector<float>((size_t) (2.0 * sr), 0.0f), 256);
+    st = dt.getDelayStats();
+    CHECK(st.shifting, "still shifting in silence");
+    CHECK(std::abs(st.averageMs - played) < 0.5f, "held through silence: %.2f vs %.2f ms", st.averageMs, played);
+    CHECK(st.nowMs > 0.0f, "per-block figure still live: %.2f", st.nowMs);
+}
+
 static void test_attack_delay_is_measured()
 {
     // With the chart, each matched pluck yields one attack figure: the mean lag
@@ -675,6 +707,7 @@ int main()
     test_wrong_chart_falls_back_to_the_player();
     test_chart_input_is_sanitised();
     test_delay_stats_follow_the_shift();
+    test_delay_average_holds_in_silence();
     test_attack_delay_is_measured();
     test_clock_follows_the_practice_speed();
     test_floor_by_direction();
