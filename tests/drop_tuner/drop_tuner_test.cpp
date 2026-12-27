@@ -491,15 +491,15 @@ static void test_delay_average_holds_in_silence()
     dt.prepare(sr);
     dt.setSemitones(-6.0f);
 
-    // Shifting before anything is played: the average follows every sample,
-    // so the figure isn't empty.
+    // Shifting before anything is played: no average yet (silence would
+    // read high), the per-block figure is live.
     std::vector<float> quiet((size_t) (1.0 * sr), 0.0f);
     run(dt, quiet, 256);
     auto st = dt.getDelayStats();
-    CHECK(st.shifting && st.averageMs > 1.0f, "silent start: shifting=%d avg=%.2f", (int) st.shifting,
-          st.averageMs);
+    CHECK(st.shifting && st.averageMs == 0.0f && st.nowMs > 0.0f, "silent start: shifting=%d avg=%.2f now=%.2f",
+          (int) st.shifting, st.averageMs, st.nowMs);
 
-    // Playing: the heard samples replace it.
+    // Playing: the average comes from the heard samples only.
     auto x = bassNote(55.0, 1.5, sr);
     run(dt, x, 256);
     st = dt.getDelayStats();
