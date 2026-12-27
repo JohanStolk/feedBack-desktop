@@ -112,7 +112,7 @@ change note by note without clicks.
 - **Delay:** `DropTuner::getDelayStats()`. The current block's mean lag, a ~1 s
   average while shifting and the player is heard (input above -60 dBFS; held
   through silence, where the head saws through the 20 ms default span and
-  would read high), and the mean over the first 20 ms after each matched
+  would read high; none until a note is heard), and the mean over the first 20 ms after each matched
   pluck ("attack"). Measured from the read heads, crossfades included.
 - **CPU:** `CallbackLoad` (header-only) times the input callback and, in split
   mode, the output callback against the block duration: a smoothed average

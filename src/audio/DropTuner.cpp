@@ -144,7 +144,6 @@ void DropTuner::reset() noexcept
     seenClockGen = clockGen.load(std::memory_order_acquire) - 1;  // re-read the clock
     avgDelay = 0.0;
     avgSeeded = false;
-    avgHeard = false;
     levelSq = 0.0;
     attackSum = 0.0;
     attackN = 0;
@@ -622,19 +621,14 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
         const double mean = blockDelaySum / blockDelayN;
         // ~1 s average over the time spent shifting, counting only samples
         // while the player is heard: in silence nothing resets the head, so
-        // it saws through the whole default span and would read high. Until
-        // anything is heard the average follows every sample, so the figure
-        // isn't empty; the first heard block replaces it.
-        const bool heard = heardDelayN > 0;
-        if (heard || ! avgHeard)
+        // it saws through the whole default span and would read high. Nothing
+        // heard yet: no average (0), the UI waits for a note.
+        if (heardDelayN > 0)
         {
-            const int n = heard ? heardDelayN : blockDelayN;
-            const double m = heard ? heardDelaySum / heardDelayN : mean;
-            const double a = 1.0 - std::exp(-(double) n / sr / 1.0);
-            const bool reseed = ! avgSeeded || (heard && ! avgHeard);
-            avgDelay = reseed ? m : avgDelay + a * (m - avgDelay);
+            const double m = heardDelaySum / heardDelayN;
+            const double a = 1.0 - std::exp(-(double) heardDelayN / sr / 1.0);
+            avgDelay = avgSeeded ? avgDelay + a * (m - avgDelay) : m;
             avgSeeded = true;
-            avgHeard = avgHeard || heard;
         }
         statNowMs.store((float) (mean * 1000.0 / sr), std::memory_order_relaxed);
         statAvgMs.store((float) (avgDelay * 1000.0 / sr), std::memory_order_relaxed);

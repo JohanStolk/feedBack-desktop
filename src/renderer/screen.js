@@ -2494,7 +2494,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         // The separate figures (cpuNow, cpuPeak, peakFrac, delayMs, attackMs)
         // are for the large stats panel in the player.
         const view = { cpu: '', level: 'ok', delay: '', delayShort: '',
-            cpuNow: '', cpuPeak: '', peakFrac: 0, delayMs: '', attackMs: '' };
+            cpuNow: '', cpuPeak: '', peakFrac: 0, delayMs: '', attackMs: '', delayWaiting: false };
         if (!st || !st.running) return view;
         const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
         const load = Math.max(num(st.inputLoad), num(st.outputLoad));
@@ -2507,7 +2507,12 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         view.cpu = `CPU ${view.cpuNow} · peak ${view.cpuPeak}`;
         view.level = peak >= 0.8 ? 'high' : peak >= 0.5 ? 'warn' : 'ok';
         const dt = st.dropTune || {};
-        if (dt.shifting) {
+        if (dt.shifting && !(num(dt.averageMs) > 0)) {
+            // Shifting, but nothing played since the engine started: the
+            // engine only averages while the player is heard.
+            view.delayWaiting = true;
+            view.delay = 'Magic Retune: play a note to measure the delay';
+        } else if (dt.shifting) {
             view.delayMs = num(dt.averageMs).toFixed(1);
             view.delayShort = `+${view.delayMs} ms`;
             view.delay = `Magic Retune ${view.delayShort}`;
@@ -2790,7 +2795,10 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             fill.style.width = '0';
             return;
         }
-        if (v.delayMs) {
+        if (v.delayWaiting) {
+            delay.val.textContent = '—';
+            delay.sub.textContent = 'play a note to measure';
+        } else if (v.delayMs) {
             delay.val.textContent = `+${v.delayMs} ms`;
             delay.sub.textContent = v.attackMs ? `attack ${v.attackMs} ms` : 'average while playing';
         } else {

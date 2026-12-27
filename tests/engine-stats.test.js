@@ -63,10 +63,19 @@ test('Magic Retune delay only while shifting, attack once measured', () => {
     assert.equal(view(off, 0).delay, '');
 });
 
+test('shifting before a note is heard: no figure yet', () => {
+    const v = view({ ...base, dropTune: { shifting: true, nowMs: 10.4, averageMs: 0, attackMs: 0, plucks: 0 } }, 0);
+    assert.equal(v.delayWaiting, true);
+    assert.equal(v.delayMs, '');
+    assert.equal(v.delay, 'Magic Retune: play a note to measure the delay');
+    assert.equal(hudText(v), '', 'no HUD line for it');
+});
+
 test('garbage values read as zero', () => {
     const v = view({ running: true, inputLoad: 'x', inputPeak: NaN, dropTune: { shifting: true, averageMs: null } }, undefined);
     assert.equal(v.cpu, 'CPU 0.0% · peak 0.0%');
-    assert.equal(v.delay, 'Magic Retune +0.0 ms');
+    assert.equal(v.delayWaiting, true);
+    assert.equal(v.delayMs, '');
 });
 
 test('HUD line: only warnings, so it stays clear of the chord names', () => {

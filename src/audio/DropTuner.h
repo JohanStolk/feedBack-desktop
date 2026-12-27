@@ -91,7 +91,7 @@ public:
     //  - nowMs: this block's mean (0 in dry passthrough);
     //  - averageMs: ~1 s average while shifting and the player is heard
     //    (input above -60 dBFS); held through silence and kept when the
-    //    shift stops;
+    //    shift stops; 0 until a note is heard;
     //  - attackMs: mean over the first kAttackMs after the latest pluck that
     //    matched a chart note (chart priming only; 0 = none measured yet);
     //  - plucks: how many such attacks were measured.
@@ -187,7 +187,7 @@ private:
 
     // Delay stats (see getDelayStats): audio-thread accumulators + published values.
     double avgDelay = 0.0;                         // samples, EMA while shifting
-    bool avgSeeded = false, avgHeard = false;
+    bool avgSeeded = false;
     double levelSq = 0.0, aLevel = 0.0;            // input mean-square follower (kLevelMs)
     double attackSum = 0.0;
     int attackN = 0, attackLen = 1;
