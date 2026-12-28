@@ -109,12 +109,13 @@ change note by note without clicks.
 
 ## Readouts
 
-- **Delay:** `DropTuner::getDelayStats()`. The current block's mean lag, a ~1 s
-  average while shifting and the player is heard (input above -60 dBFS with a
-  pitch found, and the song playing when a chart is loaded; held through pauses and
-  through silence, where the head saws through the 20 ms default span and
-  would read high; none until a note is heard), and the mean over the first 20 ms after each matched
-  pluck ("attack"). Measured from the read heads, crossfades included.
+- **Delay:** `DropTuner::getDelayStats()`. The current block's mean lag, a ~1 s average
+  while shifting and the player is heard (up to 1.5 s after a pluck, input above -60
+  dBFS with a pitch found, so steady hum doesn't count; and the song playing when a
+  chart is loaded; held through pauses and through silence, where the head saws through
+  the 20 ms default span and would read high; none until a note is heard, and reset for
+  each new chart), and the mean over the first 20 ms after each matched pluck
+  ("attack"). Measured from the read heads, crossfades included.
 - **CPU:** `CallbackLoad` (header-only) times the input callback and, in split
   mode, the output callback against the block duration: a smoothed average
   (~0.5 s) and the worst block since the last read.
