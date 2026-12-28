@@ -110,7 +110,8 @@ change note by note without clicks.
 ## Readouts
 
 - **Delay:** `DropTuner::getDelayStats()`. The current block's mean lag, a ~1 s
-  average while shifting and the player is heard (input above -60 dBFS; held
+  average while shifting and the player is heard (input above -60 dBFS with a
+  pitch found, and the song playing when a chart is loaded; held through pauses and
   through silence, where the head saws through the 20 ms default span and
   would read high; none until a note is heard), and the mean over the first 20 ms after each matched
   pluck ("attack"). Measured from the read heads, crossfades included.

@@ -514,6 +514,49 @@ static void test_delay_average_holds_in_silence()
     CHECK(st.nowMs > 0.0f, "per-block figure still live: %.2f", st.nowMs);
 }
 
+static void test_delay_average_ignores_noise_and_pause()
+{
+    // Input noise above -60 dBFS (hiss, hum, a live pickup) isn't playing: no
+    // pitch is found, so it doesn't count. Paused, nothing restarts the head
+    // before notes, so ringing strings don't count either: the average holds.
+    const double sr = 48000.0, noteSec = 0.5;
+    DropTuner dt;
+    dt.prepare(sr);
+    dt.setSemitones(-6.0f);
+    std::vector<float> noise((size_t) (1.0 * sr));
+    uint32_t seed = 12345u;
+    for (auto& v : noise)
+    {
+        seed = seed * 1664525u + 1013904223u;
+        v = 0.017f * ((float) (seed >> 8) / (float) (1u << 24) * 2.0f - 1.0f);   // ~ -40 dBFS RMS
+    }
+    run(dt, noise, 256);
+    auto st = dt.getDelayStats();
+    CHECK(st.shifting && st.averageMs == 0.0f, "noise only: avg %.2f ms", st.averageMs);
+
+    const std::vector<double> hz = { 41.2, 55.0, 73.4, 41.2, 49.0, 61.7, 41.2, 55.0 };
+    std::vector<double> t;
+    std::vector<float> f;
+    for (size_t i = 0; i < hz.size(); ++i) { t.push_back(i * noteSec); f.push_back((float) hz[i]); }
+    dt.setChart({}, {}, t, f);
+    auto x = noteRun(hz, noteSec, sr);
+    runClocked(dt, x, 0, x.size(), sr);
+    st = dt.getDelayStats();
+    const float played = st.averageMs;
+    CHECK(played > 0.5f && played < 20.0f, "average while playing the chart: %.2f ms", played);
+
+    // Paused at the end; the player keeps plucking.
+    const double endT = (double) x.size() / sr;
+    auto y = noteRun(hz, noteSec, sr);
+    for (size_t i = 0; i < y.size(); i += 256)
+    {
+        dt.setClock(endT, false);
+        dt.process(y.data() + i, (int) std::min((size_t) 256, y.size() - i));
+    }
+    st = dt.getDelayStats();
+    CHECK(std::abs(st.averageMs - played) < 0.05f, "held while paused: %.2f vs %.2f ms", st.averageMs, played);
+}
+
 static void test_attack_delay_is_measured()
 {
     // With the chart, each matched pluck yields one attack figure: the mean lag
@@ -708,6 +751,7 @@ int main()
     test_chart_input_is_sanitised();
     test_delay_stats_follow_the_shift();
     test_delay_average_holds_in_silence();
+    test_delay_average_ignores_noise_and_pause();
     test_attack_delay_is_measured();
     test_clock_follows_the_practice_speed();
     test_floor_by_direction();

@@ -90,7 +90,8 @@ public:
     // per processed block from the read head(s):
     //  - nowMs: this block's mean (0 in dry passthrough);
     //  - averageMs: ~1 s average while shifting and the player is heard
-    //    (input above -60 dBFS); held through silence and kept when the
+    //    (input above -60 dBFS with a pitch found, and the song playing if
+    //    a chart is loaded); held through silence and pauses, kept when the
     //    shift stops; 0 until a note is heard;
     //  - attackMs: mean over the first kAttackMs after the latest pluck that
     //    matched a chart note (chart priming only; 0 = none measured yet);
@@ -189,6 +190,7 @@ private:
     double avgDelay = 0.0;                         // samples, EMA while shifting
     bool avgSeeded = false;
     double levelSq = 0.0, aLevel = 0.0;            // input mean-square follower (kLevelMs)
+    bool voiced = false;                           // the tracker's last search found a pitch
     double attackSum = 0.0;
     int attackN = 0, attackLen = 1;
     std::atomic<bool> statShifting { false };
