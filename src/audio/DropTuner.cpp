@@ -145,6 +145,7 @@ void DropTuner::reset() noexcept
     avgDelay = 0.0;
     avgSeeded = false;
     levelSq = 0.0;
+    voiced = false;
     attackSum = 0.0;
     attackN = 0;
     statShifting.store(false, std::memory_order_relaxed);
@@ -397,19 +398,20 @@ void DropTuner::track() noexcept
         // Right after a pluck that matched a chart note the window still holds
         // the previous note, which the searches would lock onto: trust the
         // chart until the window is mostly the new note.
-        if (sincePluck < (uint64_t) len * (uint64_t) decim) { period = hint; return; }
+        if (sincePluck < (uint64_t) len * (uint64_t) decim) { period = hint; voiced = true; return; }
         if (lo < hi && aWritten >= (uint64_t) len)
         {
             const double p = estimatePeriod(len, lo, hi);
-            if (p > 0.0) { period = p * decim; return; }
+            if (p > 0.0) { period = p * decim; voiced = true; return; }
         }
     }
     if (aWritten >= (uint64_t) frameLen)
     {
         const double p = estimatePeriod(frameLen, tauMin, tauMax);
-        if (p > 0.0) { period = p * decim; return; }
+        if (p > 0.0) { period = p * decim; voiced = true; return; }
     }
     period = hint;
+    voiced = false;
 }
 
 bool DropTuner::process(float* samples, int numSamples) noexcept
@@ -589,7 +591,11 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
         }
         blockDelaySum += effDelay;
         ++blockDelayN;
-        if (levelSq >= kRmsFloor * kRmsFloor)
+        // Heard = loud enough, a pitch found (noise and hum between notes
+        // don't count) and, with a song's notes loaded, the song playing:
+        // paused, nothing resets the head before notes, so the figure would
+        // creep. (Without a chart nothing resets it anyway.)
+        if (levelSq >= kRmsFloor * kRmsFloor && voiced && (! primed || basePlaying))
         {
             heardDelaySum += effDelay;
             ++heardDelayN;
