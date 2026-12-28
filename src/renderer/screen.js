@@ -2795,6 +2795,13 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             fill.style.width = '0';
             return;
         }
+        // Paused (a song loaded, not playing): both figures greyed out. The
+        // delay holds what was measured while playing; the CPU figure stays
+        // real, the engine still processes the input (you can play along).
+        const bus = window.feedBack || window.slopsmith;
+        const paused = vtChartSet && !!bus && bus.isPlaying === false;
+        const grey = '#64748b';
+        delay.val.style.color = paused ? grey : '';
         if (v.delayWaiting) {
             delay.val.textContent = '—';
             delay.sub.textContent = 'play a note to measure';
@@ -2805,12 +2812,14 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             delay.val.textContent = '0 ms';
             delay.sub.textContent = mode === 0 ? 'Magic Retune off' : 'nothing to shift';
         }
+        if (paused) delay.sub.textContent = 'paused';
         const colour = v.level === 'high' ? '#f87171' : v.level === 'warn' ? '#fbbf24' : '#e2e8f0';
         cpu.val.textContent = v.cpuNow;
-        cpu.val.style.color = colour;
-        cpu.sub.textContent = `peak ${v.cpuPeak} (last 3 s)`;
+        cpu.val.style.color = paused ? grey : colour;
+        cpu.sub.textContent = paused ? 'paused · the input is still processed' : `peak ${v.cpuPeak} (last 3 s)`;
         fill.style.width = `${Math.round((v.peakFrac || 0) * 100)}%`;
-        fill.style.background = v.level === 'high' ? '#f87171' : v.level === 'warn' ? '#fbbf24' : '#34d399';
+        fill.style.background = paused ? grey
+            : v.level === 'high' ? '#f87171' : v.level === 'warn' ? '#fbbf24' : '#34d399';
     }
     hookState.statsPanelEnsure = ensureStatsPanel;
     hookState.statsPanelSet = setStatsPanelEnabled;

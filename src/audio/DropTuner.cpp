@@ -16,6 +16,7 @@ constexpr double kXfadeMs = 4.0;
 constexpr double kDefaultSpanMs = 20.0;
 constexpr double kMinSpanMs = 8.0;
 constexpr double kLevelMs = 50.0;       // input level follower for the delay average
+constexpr double kHeardAfterPluckSec = 1.5;  // the delay average counts this long after a pluck
 constexpr double kHopMs = 5.3;         // tracker update interval (~256 samples @ 48 kHz)
 // Pitch analysis runs on a lowpassed, decimated copy at about this rate: bass
 // fundamentals stop at kFmax, so ~11-12 kHz keeps every harmonic YIN needs
@@ -57,6 +58,7 @@ void DropTuner::prepare(double sampleRate)
     aSlow = std::exp(-1.0 / (0.050 * sr));
     onsetHoldoff = std::max(1, (int) std::lround(kOnsetHoldoffMs * sr / 1000.0));
     attackLen = std::max(1, (int) std::lround(kAttackMs * sr / 1000.0));
+    heardLen = (uint64_t) std::llround(kHeardAfterPluckSec * sr);
     aLevel = std::exp(-1.0 / (kLevelMs * 0.001 * sr));
 
     // Analysis path: windowed-sinc lowpass (Blackman) at 0.45 x the analysis
@@ -146,6 +148,7 @@ void DropTuner::reset() noexcept
     avgSeeded = false;
     levelSq = 0.0;
     voiced = false;
+    sinceAnyOnset = kNoPluck;
     attackSum = 0.0;
     attackN = 0;
     statShifting.store(false, std::memory_order_relaxed);
@@ -221,6 +224,14 @@ void DropTuner::adoptPendingChart() noexcept
     hint = 0.0;
     sincePluck = kNoPluck;
     lastSongTime = -1e300;
+    // A new song (or mode): its own delay figures, not the last song's.
+    avgDelay = 0.0;
+    avgSeeded = false;
+    attackSum = 0.0;
+    attackN = 0;
+    statAvgMs.store(0.0f, std::memory_order_relaxed);
+    statAttackMs.store(0.0f, std::memory_order_relaxed);
+    statPlucks.store(0, std::memory_order_relaxed);
 }
 
 void DropTuner::syncChartTo(double songTime) noexcept
@@ -440,6 +451,11 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
     {
         const float in = samples[i];
         levelSq = aLevel * levelSq + (1.0 - aLevel) * (double) in * (double) in;
+        // Plucks, always (cheap): the chart matching below and the delay
+        // average (only counts after one) both use them.
+        const bool onset = onsetStep(in);
+        if (onset) sinceAnyOnset = 0;
+        else if (sinceAnyOnset < kNoPluck) ++sinceAnyOnset;
         ring[(size_t) (written & mask)] = in;
         ++written;
         ++sincePluck;
@@ -499,7 +515,7 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
                 // A pluck near a chart note: that note, with the head right
                 // behind the input (crossfaded) unless it is still there from
                 // the restart before the note.
-                if (onsetStep(in) && haveClock && basePlaying)
+                if (onset && haveClock && basePlaying)
                 {
                     const auto it = std::lower_bound(nt.begin(), nt.end(), now);
                     size_t best = nt.size();
@@ -591,11 +607,14 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
         }
         blockDelaySum += effDelay;
         ++blockDelayN;
-        // Heard = loud enough, a pitch found (noise and hum between notes
-        // don't count) and, with a song's notes loaded, the song playing:
-        // paused, nothing resets the head before notes, so the figure would
-        // creep. (Without a chart nothing resets it anyway.)
-        if (levelSq >= kRmsFloor * kRmsFloor && voiced && (! primed || basePlaying))
+        // Heard = played: up to kHeardAfterPluckSec after a pluck, loud
+        // enough and with a pitch found (noise and steady mains hum don't
+        // count: hum has a pitch but no pluck), and with a song's notes
+        // loaded, the song playing: paused, nothing resets the head before
+        // notes, so the figure would creep. (Without a chart nothing resets
+        // it anyway.)
+        if (sinceAnyOnset < heardLen && levelSq >= kRmsFloor * kRmsFloor && voiced
+                && (! primed || basePlaying))
         {
             heardDelaySum += effDelay;
             ++heardDelayN;

@@ -557,6 +557,39 @@ static void test_delay_average_ignores_noise_and_pause()
     CHECK(std::abs(st.averageMs - played) < 0.05f, "held while paused: %.2f vs %.2f ms", st.averageMs, played);
 }
 
+static void test_delay_average_ignores_hum_and_resets_per_song()
+{
+    // Steady mains hum has a pitch but no pluck: it isn't playing. And a new
+    // chart (song) starts its own figures instead of showing the last song's.
+    const double sr = 48000.0;
+    DropTuner dt;
+    dt.prepare(sr);
+    std::vector<float> hum((size_t) (4.0 * sr));
+    for (size_t n = 0; n < hum.size(); ++n)
+    {
+        const double t = n / sr;
+        hum[n] = (float) (0.010 * std::sin(2 * kPi * 50.0 * t) + 0.004 * std::sin(2 * kPi * 150.0 * t)
+                          + 0.002 * std::sin(2 * kPi * 100.0 * t));
+    }
+    // Hum since before the shift (the engine runs long before the song).
+    run(dt, std::vector<float>(hum.begin(), hum.begin() + (long) (2.0 * sr)), 256);
+    dt.setSemitones(-6.0f);
+    run(dt, std::vector<float>(hum.begin() + (long) (2.0 * sr), hum.end()), 256);
+    auto st = dt.getDelayStats();
+    CHECK(st.shifting && st.averageMs == 0.0f, "hum only: avg %.2f ms", st.averageMs);
+
+    auto x = bassNote(55.0, 1.5, sr);
+    run(dt, x, 256);
+    st = dt.getDelayStats();
+    CHECK(st.averageMs > 4.0f, "average after a pluck: %.2f ms", st.averageMs);
+
+    dt.setChart({}, {}, { 100.0 }, { 55.0f });      // next song
+    run(dt, std::vector<float>((size_t) (0.1 * sr), 0.0f), 256);
+    st = dt.getDelayStats();
+    CHECK(st.averageMs == 0.0f && st.plucks == 0 && st.attackMs == 0.0f,
+          "new chart: avg %.2f, plucks %u, attack %.2f", st.averageMs, st.plucks, st.attackMs);
+}
+
 static void test_attack_delay_is_measured()
 {
     // With the chart, each matched pluck yields one attack figure: the mean lag
@@ -752,6 +785,7 @@ int main()
     test_delay_stats_follow_the_shift();
     test_delay_average_holds_in_silence();
     test_delay_average_ignores_noise_and_pause();
+    test_delay_average_ignores_hum_and_resets_per_song();
     test_attack_delay_is_measured();
     test_clock_follows_the_practice_speed();
     test_floor_by_direction();
