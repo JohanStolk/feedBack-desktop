@@ -21,7 +21,10 @@ Audio → **Magic Retune**:
   (Eb, D, B standard, the octave-down bass charts) get one shift. Mixed tunings
   (Drop D and other drop/open tunings) switch per note at chart time: a note gets
   its string's shift, a chord its lowest string's. It assumes the instrument is in
-  standard tuning.
+  standard tuning. With a 5- or 6-string bass picked on Home, a 4-string part is
+  played on the run of strings that fits it best: B standard sits on B E A D and
+  needs no shift, E standard and Eb on E A D G as on a 4-string, C standard on
+  B E A D at +1. Guitars always use the chart's own strings.
 - **Fixed shift**, −12 … +12 semitones, for a bass that is already tuned down,
   jamming without a chart, or playing in one tuning with every chart re-fretted
   to it.

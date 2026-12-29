@@ -71,6 +71,37 @@ test('centOffset is added: the −1200 octave-down bass convention', () => {
     assert.deepEqual(plain(shifts({ tuning: [0, 0, 0, 0], stringCount: 4, centOffset: -14 })), [-0.14, -0.14, -0.14, -0.14]);
 });
 
+test('a 5- or 6-string bass plays a B-standard 4-string part with no shift', () => {
+    // Linkin Park - Don't Stay: B standard stored as +7 with an octave down.
+    const dontStay = { tuning: [7, 7, 7, 7, 7, 7], stringCount: 4, centOffset: -1200, isBass: true };
+    assert.deepEqual(plain(shifts(dontStay)), [-5, -5, -5, -5]);
+    assert.deepEqual(plain(shifts(dontStay, { stringCount: 4, isBass: true })), [-5, -5, -5, -5]);
+    assert.deepEqual(plain(shifts(dontStay, { stringCount: 5, isBass: true })), [0, 0, 0, 0]);
+    assert.deepEqual(plain(shifts(dontStay, { stringCount: 6, isBass: true })), [0, 0, 0, 0]);
+});
+
+test('an extended-range bass keeps the usual shifts for charts above B', () => {
+    const five = { stringCount: 5, isBass: true };
+    // E standard and Eb sit on the E A D G strings, as on a 4-string.
+    assert.deepEqual(plain(shifts({ tuning: [0, 0, 0, 0], stringCount: 4, isBass: true }, five)), [0, 0, 0, 0]);
+    assert.deepEqual(plain(shifts({ tuning: [-1, -1, -1, -1], stringCount: 4, isBass: true }, five)), [-1, -1, -1, -1]);
+    assert.deepEqual(plain(shifts({ tuning: [-2, 0, 0, 0], stringCount: 4, isBass: true }, five)), [-2, 0, 0, 0]);
+    // C standard (−4) is one above B: the B E A D strings, one half step up.
+    assert.deepEqual(plain(shifts({ tuning: [-4, -4, -4, -4], stringCount: 4, isBass: true }, five)), [1, 1, 1, 1]);
+    // Drop A (−7, −5 −5 −5) on a 5-string: B E A D, the low string two down.
+    assert.deepEqual(plain(shifts({ tuning: [-7, -5, -5, -5], stringCount: 4, isBass: true }, five)), [-2, 0, 0, 0]);
+    // A 6-string's high C string isn't used for a 4-string chart in E.
+    assert.deepEqual(plain(shifts({ tuning: [0, 0, 0, 0], stringCount: 4, isBass: true }, { stringCount: 6, isBass: true })), [0, 0, 0, 0]);
+});
+
+test('the player instrument is ignored for guitar, a smaller bass or a missing chart kind', () => {
+    const bStd = { tuning: [-5, -5, -5, -5, -5, -5], stringCount: 6 };
+    assert.deepEqual(plain(shifts(bStd, { stringCount: 7, isBass: false })), [-5, -5, -5, -5, -5, -5]);
+    const five = { tuning: [0, 0, 0, 0, 0], stringCount: 5, isBass: true };
+    assert.deepEqual(plain(shifts(five, { stringCount: 4, isBass: true })), [0, 0, 0, 0, 0]);
+    assert.deepEqual(plain(shifts({ tuning: [-5, -5, -5, -5], stringCount: 4 }, { stringCount: 5, isBass: true })), [-5, -5, -5, -5]);
+});
+
 test('shifts are clamped to ±12 and never −0', () => {
     const out = plain(shifts({ tuning: [-20, 30, 0, 0], stringCount: 4 }));
     assert.deepEqual(out, [-12, 12, 0, 0]);

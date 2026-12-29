@@ -152,20 +152,42 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
     // Per-string shift (semitones, low string first) for an instrument in
     // standard tuning: the arrangement's offset plus centOffset (−1200 = the
     // octave-down bass convention). null when there's no usable tuning.
-    function magicTuningShifts(song) {
+    //
+    // `player` ({ stringCount, isBass }, optional) is the instrument picked on
+    // Home. A bass with more strings than the chart plays the chart on the run
+    // of its strings that fits best: a B-standard 4-string part sits on a
+    // 5- or 6-string's B E A D and needs no shift, an E-standard one on its
+    // E A D G. Bass strings are all fourths, so every run is a plain offset.
+    // Guitars are left alone: their B string breaks the pattern, and a 6-string
+    // chart on a 7-string would give mixed shifts the re-fret logic can't see.
+    function magicTuningShifts(song, player) {
         if (!song || !Array.isArray(song.tuning)) return null;
         const declared = Number(song.stringCount);
         const sc = Number.isInteger(declared) && declared > 0 ? declared : song.tuning.length;
         if (!sc) return null;
         const cents = Number(song.centOffset);
         const base = Number.isFinite(cents) ? cents / 100 : 0;
-        const shifts = [];
+        const raw = [];
         for (let s = 0; s < sc; s++) {
             const off = Number(song.tuning[s]);
-            const v = Math.round(((Number.isFinite(off) ? off : 0) + base) * 100) / 100;
-            shifts.push(Math.max(-12, Math.min(12, v)) || 0);   // `|| 0` folds -0
+            raw.push((Number.isFinite(off) ? off : 0) + base);
         }
-        return shifts;
+        const psc = player && Number(player.stringCount);
+        if (song.isBass && player && player.isBass && Number.isInteger(psc) && psc > sc) {
+            // Shift = the chart's open pitch minus the player's string under it.
+            const chartOpen = virtualTuningOpenMidi(sc, true);
+            const own = virtualTuningOpenMidi(psc, true);
+            const lowE = own.indexOf(28);        // where a standard chart sits
+            let best = null;
+            for (let k = 0; k + sc <= own.length; k++) {
+                const per = raw.map((r, s) => chartOpen[s] + r - own[k + s]);
+                const cost = per.reduce((a, v) => a + Math.abs(v), 0);
+                if (!best || cost < best.cost - 1e-9
+                    || (Math.abs(cost - best.cost) <= 1e-9 && k === lowE)) best = { cost, per };
+            }
+            if (best) raw.splice(0, sc, ...best.per);
+        }
+        return raw.map((r) => Math.max(-12, Math.min(12, Math.round(r * 100) / 100)) || 0);   // `|| 0` folds -0
     }
 
     // Change points [{t, semis}] for a chart, sorted by time; the first is at
@@ -507,6 +529,19 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
     }
     // VT-PURE-END
 
+    // The instrument picked on Home ({ stringCount, isBass }), or null. Only its
+    // kind and string count: the working tuning's offsets can't be trusted here
+    // (the tuner hears the already shifted signal).
+    function vtPlayerInstrument() {
+        try {
+            const wt = window.feedBack && window.feedBack.workingTuning;
+            const cur = wt && typeof wt.get === 'function' ? wt.get() : null;
+            if (!cur) return null;
+            const sc = Number(cur.stringCount);
+            return Number.isInteger(sc) && sc > 0 ? { stringCount: sc, isBass: cur.instrument === 'bass' } : null;
+        } catch (_) { return null; }
+    }
+
     const VT_SHIFT_LEAD_S = 0.06;   // a per-note shift change lands this early
     let vtSent = null;              // last setSemitones value (avoids repeat IPC)
     let vtChartSet = false;
@@ -588,7 +623,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         let perString;
         const chart = {};
         if (auto) {
-            perString = magicTuningShifts(song);
+            perString = magicTuningShifts(song, vtPlayerInstrument());
             if (!perString) {
                 vtSendSemis(0);
                 publishVirtualTuning(false, 'auto');
@@ -960,6 +995,15 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         });
         bus.on('song:stop', () => hookState.vtLifecycle?.stopped?.());
         bus.on('song:ended', () => hookState.vtLifecycle?.stopped?.());
+        // A different bass picked on Home changes Match each song's shift (a
+        // 5-string has the low B). Only the instrument counts, not a retune.
+        let lastInstrument = '';
+        bus.on('working-tuning-changed', (e) => {
+            const key = String((e && e.detail && e.detail.key) || '');
+            if (!key || key === lastInstrument) return;
+            lastInstrument = key;
+            hookState.vtLifecycle?.ready?.();
+        });
     })();
 
     // ── Song output follows the engine's output device ────────────────────────
