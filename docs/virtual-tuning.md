@@ -92,13 +92,16 @@ change points, plus the song clock.
   the pluck instead of after the tracker settles.
 - The tracker then searches ±1.5 semitones around the expected note and falls
   back to a free search when the player plays something else.
-- 5 ms before each chart note the head restarts at the floor, crossfaded on the
-  previous note's tail, so the attack plays at the floor delay instead of waiting
-  for the onset detector (which fires at a low note's first big peak, ~13–18 ms
-  in).
+- 5 ms before each chart note the head restarts right behind the input,
+  crossfaded on the previous note's tail, so the attack plays at (almost) the floor
+  delay instead of waiting for the onset detector (which fires at a low note's
+  first big peak, ~13–18 ms in). On a down-shift that is the floor itself; on an
+  up-shift it is a little further back (see "Why an up-shift has more delay"
+  below).
 - A detected pluck near a chart note (onset detector: fast/slow envelope ratio)
   restarts the head again only if it was early (no restart for that note yet) or
-  late (the head has drifted more than 1 ms past the floor). At −6 and beyond the
+  late (the head has drifted more than 1 ms off its restart position; on an
+  up-shift in either direction). At −6 and beyond the
   head drifts 0.29 ms per ms, so on low notes this second restart is common.
 - Shift changes land at sample-exact chart times. The engine extrapolates the
   clock between renderer pushes at the practice speed (`rate`), so slowed
@@ -106,6 +109,68 @@ change points, plus the song clock.
 
 Changing the amount crossfades from the current head to a fresh one, so it can
 change note by note without clicks.
+
+### Why an up-shift has more delay than a down-shift
+
+**In plain words.** Shifting the pitch means playing the sound faster (higher) or
+slower (lower) than it comes in. Picture someone reading a story aloud while
+someone else is still writing it:
+
+- **Down = reading slower than it is written.** At the start of a note the
+  reader can sit right behind the writer, at almost zero delay. Reading slowly,
+  they fall behind bit by bit; once they are a bit behind, they skip ahead to
+  catch up. So every note starts on time and only slowly drifts back.
+- **Up = reading faster than it is written.** The reader catches up with the
+  writer almost at once. They can't read words that aren't written yet, so they
+  have to go back and reread a piece. To have something to reread, they must keep
+  that piece behind them: that stock is the delay.
+
+The piece that is skipped or reread has to be one whole vibration of the note,
+or every jump would click. On a low bass note that is about 23 ms (low F vibrates
+about 44 times a second). A down-shift starts each note at 0 and drifts toward
+that; an up-shift keeps needing about that much in reserve.
+
+**Technically.** The read head moves `1 − r` samples per sample relative to the
+input. On a down-shift (r < 1) it moves away from the input: restarted at the
+floor, it stays near it for `span / (1 − r)` samples (~0.4 s at −1 on a low note),
+so short notes never leave the low end of the sawtooth. On an up-shift (r > 1)
+it moves toward the input and, on reaching the floor, jumps back a span. Over a
+long note both average about the floor plus half a span; the difference is where
+each note *starts*.
+
+**The up-shift restart (2026-12-29).** The restart used to put an up-shift's
+head at the floor too. The very next sample it had reached the floor, so it
+jumped back a whole span at once: every attack played a span late (~25 ms on a
+low note), and the jump reread part of the previous note right after the
+attack. The restart now puts the head just far enough back that it reaches the
+floor only once the jump target is past the attack:
+
+    head = floor + (r − 1) · (floor + span + restart lead),  at most floor + span
+
+(`DropTuner::restartHead()`; the restart lead is the 5 ms before the chart note).
+At +1 on a low note that is ~5.6 ms instead of ~27 ms. An up-shift's head is also
+restarted when it sits *in front of* that position (closer to the floor), since
+from there it would splice back into the previous note at the attack.
+
+Synthetic bass line (E1–A1, 8ths and quarters at 133 bpm, chart-primed), from
+`drop_tuner_render` with `DT_DELAY_LOG`:
+
+| Shift | Attack (first 20 ms), before | after | Mean per note, after | Reread after the attack, before → after |
+|---|---|---|---|---|
+| −1 | 0.9 ms | 0.9 ms | 7.7 ms | 0 → 0 |
+| −6 | 4.0 ms | 4.0 ms | 11.6 ms | 0 → 0 |
+| +1 | 20.6 ms | 5.0 ms | 16.9 ms | 16.9 ms → 0 |
+| +3 | 18.9 ms | 7.3 ms | 14.3 ms | 23.8 ms → 0 |
+| +5 | 16.9 ms | 10.0 ms | 13.5 ms | 22.7 ms → 0 |
+| +7 | 14.8 ms | 13.1 ms | 13.0 ms | 21.4 ms → 0 |
+
+Pitch stays within a 1–3 cent median at every shift. The attack is what you feel
+at the pluck; the ~1 s average readout still shows ~15–17 ms at +1, because
+after the first splice an up-shift is in the high half of its sawtooth for most
+of a note. That part is inherent to shifting up.
+
+For a chart tuned *above* the instrument (F standard on an E-standard bass),
+re-fretting every note one fret up avoids the shift and its delay entirely.
 
 ## Readouts
 
@@ -236,7 +301,7 @@ migration), `songFollowsOutput`.
 - `tests/drop_tuner/drop_tuner_test.cpp`: pitch, latency bound, sample rates,
   block-size independence, clamping, click-free switching, chart shift points,
   priming, pluck restart, wrong-chart fallback, input sanitising, ±12, delay
-  stats, practice-speed clock.
+  stats, practice-speed clock, up-shift attack delay (+1/+3/+5).
 - `tests/drop_tuner/callback_load_test.cpp`: the CPU meter.
 - `tests/drop_tuner/drop_tuner_bench.cpp`: per-callback cost table (not a test).
 - `tests/drop_tuner/drop_tuner_render.cpp`: offline render of a raw float32 take,

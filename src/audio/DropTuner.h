@@ -40,6 +40,10 @@ namespace slopsmith {
 //    only if it was early (no restart yet) or late (the head has drifted).
 // The minimum delay is 2 samples on a down-shift and a crossfade's worth
 // (~4 ms) on an up-shift, whose old head moves toward the input while it fades.
+// An up-shift's head also catches up with the input and then jumps back a span,
+// so its restart starts it just far enough back that the jump lands after the
+// attack (~6 ms at +1 on a low bass note) instead of at the floor, from where it
+// jumped at once and the attack played a whole span (~25 ms) late.
 // The offline prototype measured 6 ms instead of 22 ms to the shifted pitch,
 // and 96 % instead of 93 % of notes in tune, on a real bass take.
 //
@@ -132,6 +136,9 @@ private:
     void syncChartTo(double songTime) noexcept;   // reposition after a seek
     float readAt(double delaySamples) const noexcept;
     double spanFor(double p) const noexcept;
+    // Where a restart puts the head: the floor, or on an up-shift far enough back
+    // that its first splice lands after the attack (see DropTuner.cpp).
+    double restartHead(double span) const noexcept;
     void fft(std::complex<double>* a) const noexcept;
 
     std::atomic<float> requested { 0.0f };

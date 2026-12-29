@@ -290,6 +290,21 @@ double DropTuner::spanFor(double p) const noexcept
     return k * p;
 }
 
+// A restart puts the head right behind the input. On a down-shift that is the
+// floor: the head moves away from the input from there. An up-shift's head moves
+// toward it (rate - 1 samples per sample) and jumps back a span on reaching the
+// floor, so from the floor it would jump at once, back into the previous note,
+// and play the attack a whole span late. It starts just far enough back instead
+// that it reaches the floor once the jump target (floor + span behind the input)
+// is past the attack, which comes kRestartLeadSec after a chart restart (a
+// restart for a detected pluck comes after the attack, so it is safe there too).
+double DropTuner::restartHead(double span) const noexcept
+{
+    if (rate <= 1.0) return minDelay;
+    const double lead = kRestartLeadSec * sr;
+    return std::min(minDelay + span, minDelay + (rate - 1.0) * (minDelay + span + lead) + 1.0);
+}
+
 void DropTuner::fft(std::complex<double>* a) const noexcept
 {
     const int n = fftSize;
@@ -527,7 +542,11 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
                         hint = period = sr / chart->noteHz[best];
                         sincePluck = 0;
                         const double head = xfadeLeft > 0 ? newDelay : delay;
-                        if (nt[best] != restartedNoteT || head > minDelay + kRestartSlackMs * sr / 1000.0)
+                        // Off its restart position: a down-shift's head further back (it
+                        // has drifted), an up-shift's either way (in front of it, it would
+                        // splice back into the previous note).
+                        const double off = head - restartHead(spanFor(period));
+                        if (nt[best] != restartedNoteT || (rate > 1.0 ? std::abs(off) : off) > kRestartSlackMs * sr / 1000.0)
                         {
                             restartedNoteT = nt[best];
                             restartPending = true;
@@ -547,7 +566,7 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
             active = target;
             rate = std::pow(2.0, active / 12.0);
             minDelay = rate < 1.0 ? downFloor : upFloor;
-            const double head = (active == 0.0f) ? 0.0 : minDelay;
+            const double head = (active == 0.0f) ? 0.0 : restartHead(spanFor(period));
             if (delay != head)
             {
                 newDelay = head;
@@ -559,9 +578,10 @@ bool DropTuner::process(float* samples, int numSamples) noexcept
         if (restartPending && xfadeLeft == 0)
         {
             restartPending = false;
-            if (active != 0.0f && delay > minDelay + 1.0)
+            const double head = restartHead(spanFor(period));
+            if (active != 0.0f && (rate > 1.0 ? std::abs(delay - head) : delay - head) > 1.0)
             {
-                newDelay = minDelay;
+                newDelay = head;
                 xfadeLeft = xfadeLen;
                 ++restartCount;
             }

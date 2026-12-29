@@ -760,6 +760,24 @@ static void test_clock_follows_the_practice_speed()
     CHECK(normal.getActiveSemitones() == -3.0f, "1x: song 1.2 → -3, got %g", normal.getActiveSemitones());
 }
 
+static void test_up_shift_attack_is_not_a_span_late()
+{
+    // An up-shift's head moves toward the input and jumps back a span (a whole
+    // period of a low note, ~25 ms) on reaching the floor. Restarted at the floor,
+    // it jumped at once and played every attack a span late: 20.6 ms at +1 over
+    // the first 20 ms, against 0.9 ms at -1. Restarted just far enough back that
+    // the jump lands after the attack, it measured 5.0 ms (+1) and 7.3 ms (+3).
+    const struct { float semis; double maxMs; } cases[] = { { 1.0f, 6.5 }, { 3.0f, 9.0 }, { 5.0f, 11.5 } };
+    for (const auto& c : cases)
+    {
+        const float semis = c.semis;
+        const auto r = delayFromNoteStarts(semis, 0.0, kBassLine);
+        CHECK(r.first20Ms < c.maxMs, "%+g on time: %.2f ms over the first 20 ms", semis, r.first20Ms);
+        CHECK(r.restarts >= r.notes - 1 && r.restarts <= 2 * r.notes + 1, "%+g on time: %u restarts for %u notes",
+              semis, r.restarts, r.notes);
+    }
+}
+
 int main()
 {
     test_bypass_is_identity();
@@ -793,6 +811,7 @@ int main()
     test_late_pluck_restarts_again();
     test_early_pluck_restarts_once();
     test_missing_pluck();
+    test_up_shift_attack_is_not_a_span_late();
     if (failures == 0) std::printf("drop_tuner_test: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }
