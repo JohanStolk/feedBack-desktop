@@ -124,3 +124,15 @@ test('separate figures for the large stats panel', () => {
 
     assert.equal(view({ ...base, inputLoad: 1.4, inputPeak: 1.6 }, 0).peakFrac, 1, 'the bar stops at full');
 });
+
+test('engineStatsView: the running buffer and rate', () => {
+    const base = { running: true, inputLoad: 0.03, inputPeak: 0.04 };
+    assert.equal(view({ ...base, sampleRate: 48000, inputBuffer: 128 }, 0).buffer, 'Buffer 128 (2.7 ms) · 48 kHz');
+    assert.equal(view({ ...base, sampleRate: 44100, inputBuffer: 64 }, 0).buffer, 'Buffer 64 (1.5 ms) · 44.1 kHz');
+    assert.equal(view({ ...base, duplex: false, sampleRate: 48000, inputBuffer: 128, outputBuffer: 512 }, 0).buffer,
+        'Buffer in 128 (2.7 ms) · out 512 (10.7 ms) · 48 kHz', 'split mode: both devices');
+    assert.equal(view({ ...base, duplex: false, sampleRate: 48000, inputBuffer: 256, outputBuffer: 256 }, 0).buffer,
+        'Buffer 256 (5.3 ms) · 48 kHz', 'the same buffer on both: one figure');
+    assert.equal(view(base, 0).buffer, '', 'an older addon without the fields: no line');
+    assert.equal(view({ running: false, sampleRate: 48000, inputBuffer: 128 }, 0).buffer, '', 'not running: no line');
+});

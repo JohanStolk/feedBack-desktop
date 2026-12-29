@@ -316,6 +316,11 @@ public:
         float inputLoad = 0.0f, inputPeak = 0.0f;
         float outputLoad = 0.0f, outputPeak = 0.0f;
         slopsmith::DropTuner::DelayStats dropTune;
+        // The running device settings, for the readouts: the rate and each
+        // device's buffer in samples (outputBuffer stays 0 in duplex, where
+        // one device does both). 0 = no device.
+        double sampleRate = 0.0;
+        int inputBuffer = 0, outputBuffer = 0;
     };
     // Takes the peaks (each call reports the worst block since the last one).
     EngineStats takeEngineStats();

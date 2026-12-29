@@ -241,6 +241,12 @@ AudioEngine::EngineStats AudioEngine::takeEngineStats()
         st.outputPeak = outputLoad.takePeak();
     }
     st.dropTune = source0().getDropTuneDelayStats();
+    st.sampleRate = currentSampleRate.load(std::memory_order_relaxed);
+    if (auto* in = inputDeviceManager.getCurrentAudioDevice())
+        st.inputBuffer = in->getCurrentBufferSizeSamples();
+    if (! st.duplex)
+        if (auto* out = outputDeviceManager.getCurrentAudioDevice())
+            st.outputBuffer = out->getCurrentBufferSizeSamples();
     return st;
 }
 

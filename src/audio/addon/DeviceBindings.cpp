@@ -905,6 +905,9 @@ Napi::Value GetEngineStats(const Napi::CallbackInfo& info)
     obj.Set("inputPeak", st.inputPeak);
     obj.Set("outputLoad", st.outputLoad);
     obj.Set("outputPeak", st.outputPeak);
+    obj.Set("sampleRate", st.sampleRate);
+    obj.Set("inputBuffer", st.inputBuffer);
+    obj.Set("outputBuffer", st.outputBuffer);
     auto dt = Napi::Object::New(env);
     dt.Set("shifting", st.dropTune.shifting);
     dt.Set("nowMs", st.dropTune.nowMs);

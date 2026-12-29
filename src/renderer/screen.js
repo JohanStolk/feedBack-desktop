@@ -2494,7 +2494,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         // The separate figures (cpuNow, cpuPeak, peakFrac, delayMs, attackMs)
         // are for the large stats panel in the player.
         const view = { cpu: '', level: 'ok', delay: '', delayShort: '',
-            cpuNow: '', cpuPeak: '', peakFrac: 0, delayMs: '', attackMs: '', delayWaiting: false };
+            cpuNow: '', cpuPeak: '', peakFrac: 0, delayMs: '', attackMs: '', delayWaiting: false, buffer: '' };
         if (!st || !st.running) return view;
         const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
         const load = Math.max(num(st.inputLoad), num(st.outputLoad));
@@ -2506,6 +2506,17 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         view.peakFrac = Math.min(1, peak);
         view.cpu = `CPU ${view.cpuNow} · peak ${view.cpuPeak}`;
         view.level = peak >= 0.8 ? 'high' : peak >= 0.5 ? 'warn' : 'ok';
+        // The running buffer (what the device accepted, not just the setting),
+        // with its time at the running rate. Split mode: input and output
+        // device each have one. Empty on an addon that doesn't report it.
+        const sr = num(st.sampleRate), inBuf = num(st.inputBuffer), outBuf = num(st.outputBuffer);
+        if (inBuf > 0 && sr > 0) {
+            const ms = (n) => `${((n / sr) * 1000).toFixed(1)} ms`;
+            const khz = `${+(sr / 1000).toFixed(1)} kHz`;
+            view.buffer = outBuf > 0 && outBuf !== inBuf
+                ? `Buffer in ${inBuf} (${ms(inBuf)}) · out ${outBuf} (${ms(outBuf)}) · ${khz}`
+                : `Buffer ${inBuf} (${ms(inBuf)}) · ${khz}`;
+        }
         const dt = st.dropTune || {};
         if (dt.shifting && !(num(dt.averageMs) > 0)) {
             // Shifting, but nothing played since the engine started: the
@@ -2731,8 +2742,12 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         warn.dataset.sp = 'warn';
         warn.style.cssText = 'margin-top:8px;max-width:260px;font-size:12px;line-height:1.35;color:#fbbf24;';
         warn.hidden = true;
-        panel.append(head, delay.row, cpu.row, warn);
-        panel._sp = { title, delay, cpu, fill, warn };
+        const buffer = document.createElement('div');
+        buffer.dataset.sp = 'buffer';
+        buffer.style.cssText = 'margin-top:6px;font-size:12px;color:#94a3b8;font-variant-numeric:tabular-nums;';
+        buffer.title = 'The audio device buffer: smaller = less delay, more CPU risk (crackles). Change it on the Audio screen.';
+        panel.append(head, delay.row, cpu.row, buffer, warn);
+        panel._sp = { title, delay, cpu, fill, warn, buffer };
         // A click (not a drag, not ×) opens the Magic Retune panel, like the
         // Tuning button: change the mode or re-fret without leaving the song.
         panel.style.cursor = 'pointer';
@@ -2779,7 +2794,7 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
         const panel = document.getElementById('ae-stats-big');
         if (!panel || !panel._sp) return;
         const v = view || engineView || {};
-        const { title, delay, cpu, fill, warn } = panel._sp;
+        const { title, delay, cpu, fill, warn, buffer } = panel._sp;
         const mode = typeof vtMode === 'function' ? vtMode() : 0;
         const leak = vtCurrentLeak();
         warn.textContent = leak.text;
@@ -2793,8 +2808,10 @@ window.__feedBackDesktopAudioHooks = window.__feedBackDesktopAudioHooks || {};
             cpu.val.textContent = '—';
             cpu.sub.textContent = '';
             fill.style.width = '0';
+            buffer.textContent = '';
             return;
         }
+        buffer.textContent = v.buffer || '';
         // Paused (a song loaded, not playing): both figures greyed out. The
         // delay holds what was measured while playing; the CPU figure stays
         // real, the engine still processes the input (you can play along).
